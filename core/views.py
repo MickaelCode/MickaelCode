@@ -52,7 +52,7 @@ PROJECTS_SHOWCASE = [
     {
         "name": "Marseille Fight Club",
         "url": "https://marseillefightclub.com/",
-        "image": "img/projects/marseillefightclub.png",
+        "image": "img/projects/marseillefightclub-v2.png",
         "tagline": "Club de Boxe & MMA à Marseille, réservation et gestion des adhérents",
     },
     {
@@ -70,7 +70,7 @@ PROJECTS_SHOWCASE = [
     {
         "name": "Pralinée",
         "url": "https://pralinee.fr/",
-        "image": "img/projects/pralinee.png",
+        "image": "img/projects/pralinee-v2.png",
         "tagline": "Boulangerie & Pâtisserie artisanale, vitrine et commandes en ligne",
     },
     {

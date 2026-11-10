@@ -57,10 +57,10 @@ class CoreTests(TestCase):
 
         # Verify static images are referenced
         self.assertContains(response, "vcar.png")
-        self.assertContains(response, "marseillefightclub.png")
+        self.assertContains(response, "marseillefightclub-v2.png")
         self.assertContains(response, "magenta-v2.png")
         self.assertContains(response, "excelworkflow.png")
-        self.assertContains(response, "pralinee.png")
+        self.assertContains(response, "pralinee-v2.png")
         self.assertContains(response, "nestcase-v2.png")
 
 

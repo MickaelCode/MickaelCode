@@ -59,6 +59,18 @@ class PortfolioProject(models.Model):
     def tech_list(self):
         return [t.strip() for t in self.technologies.split(",") if t.strip()]
 
+    @property
+    def static_image_fallback(self):
+        mapping = {
+            "excel-workflow": "img/projects/excelworkflow.png",
+            "magenta-ecommerce": "img/projects/magenta-v2.png",
+            "marseille-fight-club": "img/projects/marseillefightclub-v2.png",
+            "nestcase-saas": "img/projects/nestcase-v2.png",
+            "pralinee-artisanat": "img/projects/pralinee-v2.png",
+            "vcar-mobility": "img/projects/vcar.png",
+        }
+        return mapping.get(self.slug)
+
 
 class ContactMessage(models.Model):
     """Direct message sent from the contact form."""

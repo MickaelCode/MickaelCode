@@ -1,20 +1,18 @@
-# Nixpacks build configuration for MickaelCode (Django 5.1 + Tailwind CSS)
-# Combines both Python 3.12 and Node.js 20 environments for building assets and running Django.
+# Nixpacks build configuration for MickaelCode (Django 5.1)
+# Pure Python 3.12 environment. Static assets (including Tailwind CSS) are pre-compiled and served via Whitenoise.
 
-providers = ["...", "node", "python"]
+providers = ["python"]
 
 [phases.setup]
-nixPkgs = ["...", "python312", "nodejs_20"]
+nixPkgs = ["python312"]
 
 [phases.install]
 cmds = [
-    "npm ci --prefer-offline --no-audit",
     "pip install --upgrade pip && pip install -r requirements.txt"
 ]
 
 [phases.build]
 cmds = [
-    "npm run build:css",
     "python manage.py collectstatic --no-input"
 ]
 
