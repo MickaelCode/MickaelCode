@@ -1,21 +1,22 @@
 # Nixpacks build configuration for MickaelCode (Django 5.1 + Tailwind CSS)
-# Guarantees both Python 3.12 and Node.js environments are available for building assets.
+# Combines both Python 3.12 and Node.js 20 environments for building assets and running Django.
+
+providers = ["...", "node", "python"]
 
 [phases.setup]
-nixPkgs = ["python312", "nodejs_20", "npm"]
+nixPkgs = ["...", "python312", "nodejs_20"]
 
 [phases.install]
 cmds = [
-    "python -m venv /opt/venv",
-    ". /opt/venv/bin/activate && pip install --upgrade pip && pip install -r requirements.txt",
-    "npm ci --prefer-offline --no-audit"
+    "npm ci --prefer-offline --no-audit",
+    "pip install --upgrade pip && pip install -r requirements.txt"
 ]
 
 [phases.build]
 cmds = [
     "npm run build:css",
-    ". /opt/venv/bin/activate && python manage.py collectstatic --no-input"
+    "python manage.py collectstatic --no-input"
 ]
 
 [start]
-cmd = ". /opt/venv/bin/activate && gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT"
+cmd = "gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT"
