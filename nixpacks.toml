@@ -1,20 +1,23 @@
 # Nixpacks build configuration for MickaelCode (Django 5.1)
-# Pure Python 3.12 environment. Static assets (including Tailwind CSS) are pre-compiled and served via Whitenoise.
-
 providers = ["python"]
+
+[variables]
+PATH = "/opt/venv/bin:$PATH"
+PYTHONUNBUFFERED = "1"
 
 [phases.setup]
 nixPkgs = ["python312"]
 
 [phases.install]
 cmds = [
-    "pip install --upgrade pip && pip install -r requirements.txt"
+    "python -m venv --copies /opt/venv",
+    ". /opt/venv/bin/activate && pip install --upgrade pip && pip install -r requirements.txt"
 ]
 
 [phases.build]
 cmds = [
-    "python manage.py collectstatic --no-input"
+    ". /opt/venv/bin/activate && python manage.py collectstatic --no-input"
 ]
 
 [start]
-cmd = "gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT"
+cmd = ". /opt/venv/bin/activate && gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT"
