@@ -29,9 +29,14 @@ if not DEBUG and (not SECRET_KEY or SECRET_KEY.startswith("django-insecure-")):
 
 ALLOWED_HOSTS = config(
     "ALLOWED_HOSTS",
-    default="localhost,127.0.0.1,mickaelcode.com,www.mickaelcode.com,*.railway.app,*.onrender.com",
+    default="localhost,127.0.0.1,mickaelcode.com,www.mickaelcode.com,.railway.app,.up.railway.app,*.railway.app,*.up.railway.app,*.onrender.com",
     cast=Csv()
 )
+
+# Railway auto-detects external public domain
+RAILWAY_PUBLIC_DOMAIN = config("RAILWAY_PUBLIC_DOMAIN", default=None)
+if RAILWAY_PUBLIC_DOMAIN and RAILWAY_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RAILWAY_PUBLIC_DOMAIN)
 
 # Render auto-detects external hostname
 RENDER_EXTERNAL_HOSTNAME = config("RENDER_EXTERNAL_HOSTNAME", default=None)
@@ -40,9 +45,13 @@ if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
 
 CSRF_TRUSTED_ORIGINS = config(
     "CSRF_TRUSTED_ORIGINS",
-    default="https://mickaelcode.com,https://www.mickaelcode.com,https://*.mickaelcode.com,https://*.railway.app,https://*.onrender.com,http://127.0.0.1:8000,http://localhost:8000",
+    default="https://mickaelcode.com,https://www.mickaelcode.com,https://*.mickaelcode.com,https://*.railway.app,https://*.up.railway.app,https://*.onrender.com,http://127.0.0.1:8000,http://localhost:8000",
     cast=Csv()
 )
+if RAILWAY_PUBLIC_DOMAIN:
+    railway_origin = f"https://{RAILWAY_PUBLIC_DOMAIN}"
+    if railway_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(railway_origin)
 if RENDER_EXTERNAL_HOSTNAME:
     render_origin = f"https://{RENDER_EXTERNAL_HOSTNAME}"
     if render_origin not in CSRF_TRUSTED_ORIGINS:
