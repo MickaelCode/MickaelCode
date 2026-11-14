@@ -1,0 +1,43 @@
+{% load static %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "{{ request.scheme }}://{{ request.get_host }}/#person",
+      "name": "Mickael",
+      "jobTitle": "Développeur Web Full-Stack",
+      "description": "Développeur web full-stack spécialisé en Django, Python, React et Tailwind CSS à Marseille.",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "image": {
+        "@type": "ImageObject",
+        "@id": "{{ request.scheme }}://{{ request.get_host }}/#personImage",
+        "url": "{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}",
+        "caption": "Mickael - Développeur Web Full-Stack"
+      },
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Marseille",
+        "addressRegion": "Provence-Alpes-Côte d'Azur",
+        "addressCountry": "FR"
+      },
+      "sameAs": [
+        "https://www.linkedin.com/in/mickael-developpeur/",
+        "https://github.com/mickaelcode",
+        "https://twitter.com/mickaelcode"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "{{ request.scheme }}://{{ request.get_host }}/#website",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "name": "MickaelCode",
+      "description": "Portfolio et réalisations de Mickael, développeur web full-stack à Marseille",
+      "publisher": {
+        "@id": "{{ request.scheme }}://{{ request.get_host }}/#person"
+      }
+    }
+  ]
+}
+</script>

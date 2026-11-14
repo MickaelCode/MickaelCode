@@ -6,21 +6,53 @@
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Mickael developpeur web, wordpress, django, python, react.js, vue.js" />
-    <title>Mickael</title>
-    <!-- Font awesome icon -->
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
+    <title>Mickael | Développeur Web Full-Stack Django & Python</title>
+    <meta name="description" content="Portfolio de Mickael, développeur web full-stack à Marseille spécialisé en Django, Python, React et Tailwind CSS." />
+    <meta name="author" content="Mickael">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.build_absolute_uri }}">
+
+    <!-- Open Graph / Facebook / LinkedIn -->
+    <meta property="og:site_name" content="MickaelCode">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ request.build_absolute_uri }}">
+    <meta property="og:title" content="Mickael | Développeur Web Full-Stack Django & Python">
+    <meta property="og:description" content="Portfolio de Mickael, développeur web full-stack à Marseille spécialisé en Django, Python, React et Tailwind CSS.">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}">
+    <meta property="og:image:secure_url" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}">
+    <meta property="og:image:width" content="600">
+    <meta property="og:image:height" content="600">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:alt" content="Mickael - Développeur Web Full-Stack">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@mickaelcode">
+    <meta name="twitter:creator" content="@mickaelcode">
+    <meta name="twitter:title" content="Mickael | Développeur Web Full-Stack Django & Python">
+    <meta name="twitter:description" content="Portfolio de Mickael, développeur web full-stack à Marseille spécialisé en Django, Python, React et Tailwind CSS.">
+    <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}">
+    <meta name="twitter:image:alt" content="Mickael - Développeur Web Full-Stack">
+
+    <!-- Favicons & App Icons -->
+    {% include "includes/favicons.html" %}
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Righteous&family=Roboto:wght@700;900&display=swap" rel="stylesheet">
+    <!-- Font awesome icon -->
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
     <!-- Tailwind CSS (compiled bundle) -->
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+
+    <!-- Structured Data Google (Person & WebSite) -->
+    {% include "includes/person_json_ld.html" %}
 </head>
 
-<body class="bg-black text-white font-lato overflow-x-hidden">
+<body class="bg-black text-white font-lato overflow-x-hidden no-scrollbar">
 
-    <div id="container" class="relative w-full h-screen overflow-hidden bg-black">
+    <div id="container" class="relative w-full h-[100dvh] min-h-[100dvh] overflow-x-hidden overflow-y-auto lg:overflow-hidden bg-black no-scrollbar">
 
         <!-- Navigation Menu -->
         {% include "includes/navbar.html" %}
@@ -70,7 +102,7 @@
         </button>
 
         <!-- Profile Image in Background -->
-        <div id="pic" class="pointer-events-none">
+        <div id="pic" class="pointer-events-none fixed inset-0 h-[100dvh] w-full z-0 overflow-hidden lg:absolute lg:inset-auto lg:top-0 lg:right-0 lg:w-auto lg:h-auto">
             <style>
                 @media (min-width: 1024px) {
                     #pic img {
@@ -81,7 +113,7 @@
                     }
                 }
             </style>
-            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="absolute top-0 h-full w-auto max-w-none object-cover opacity-75 hero-mobile-pic lg:opacity-100 lg:top-[40px] lg:right-[20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
+            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="fixed top-0 h-[100dvh] w-auto max-w-none object-cover opacity-75 hero-mobile-pic lg:absolute lg:opacity-100 lg:top-[40px] lg:right-[20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
         </div>
 
     </div>

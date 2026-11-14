@@ -8,6 +8,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Compétences | Mickael – Développeur React & Next.js Marseille</title>
     <meta name="description" content="Expertise technique en développement web : React, Next.js, Django et WordPress pour vos projets à Marseille.">
+    <meta name="author" content="Mickael">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.build_absolute_uri }}">
+
+    <!-- Open Graph / Facebook / LinkedIn -->
+    <meta property="og:site_name" content="MickaelCode">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ request.build_absolute_uri }}">
+    <meta property="og:title" content="Compétences | Mickael – Développeur React & Next.js Marseille">
+    <meta property="og:description" content="Expertise technique en développement web : React, Next.js, Django et WordPress pour vos projets à Marseille.">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}">
+    <meta property="og:image:secure_url" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}">
+    <meta property="og:image:width" content="600">
+    <meta property="og:image:height" content="600">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:alt" content="Mickael - Développeur Web Full-Stack">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@mickaelcode">
+    <meta name="twitter:creator" content="@mickaelcode">
+    <meta name="twitter:title" content="Compétences | Mickael – Développeur React & Next.js Marseille">
+    <meta name="twitter:description" content="Expertise technique en développement web : React, Next.js, Django et WordPress pour vos projets à Marseille.">
+    <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/profil_portfolio.png' %}">
+    <meta name="twitter:image:alt" content="Mickael - Développeur Web Full-Stack">
+
+    <!-- Favicons & App Icons -->
+    {% include "includes/favicons.html" %}
+
+    <!-- Structured Data Google (Person & WebSite) -->
+    {% include "includes/person_json_ld.html" %}
+
     <!-- Font awesome icon -->
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
     <!-- Google Fonts -->
@@ -18,9 +50,9 @@
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
 </head>
 
-<body class="bg-black text-white font-lato overflow-x-hidden">
+<body class="bg-black text-white font-lato overflow-x-hidden no-scrollbar">
 
-    <div id="container" class="relative w-full min-h-screen overflow-x-hidden bg-black pb-16">
+    <div id="container" class="relative w-full min-h-screen overflow-x-hidden bg-black pb-16 no-scrollbar">
 
         <!-- Navigation Menu -->
         {% include "includes/navbar.html" %}

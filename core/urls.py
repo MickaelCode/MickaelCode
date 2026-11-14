@@ -1,10 +1,17 @@
+from django.conf import settings
 from django.urls import path
-from django.views.generic import TemplateView
+from django.views.generic import RedirectView, TemplateView
 from . import views
 
 app_name = "core"
 
 urlpatterns = [
+    # Favicon fallback for direct root requests
+    path(
+        "favicon.ico",
+        RedirectView.as_view(url=settings.STATIC_URL + "img/favicon.ico", permanent=True),
+        name="favicon"
+    ),
     path("", views.home_view, name="home"),
     path("about/", views.about_view, name="about"),
     path("work/", views.work_view, name="work"),

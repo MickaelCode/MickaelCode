@@ -26,9 +26,11 @@
             <a href="{% url 'blog:post_list' %}" class="nav-link font-lato text-[11.5px] xl:text-[13px] 2xl:text-[14px] uppercase tracking-wider font-medium text-neutral-400 hover:text-white py-2 px-1.5 xl:px-2.5 2xl:px-3 relative rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan {% if 'blog' in request.resolver_match.namespaces %}nav-link-active text-white font-semibold{% endif %}">
                 BLOG
             </a>
+            {% comment "Lien Formation temporairement retiré de la navigation - tout le système reste actif" %}
             <a href="{% url 'courses:course_list' %}" class="nav-link font-lato text-[11.5px] xl:text-[13px] 2xl:text-[14px] uppercase tracking-wider font-medium text-neutral-400 hover:text-white py-2 px-1.5 xl:px-2.5 2xl:px-3 relative rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan {% if 'courses' in request.resolver_match.namespaces %}nav-link-active text-white font-semibold{% endif %}">
                 FORMATIONS
             </a>
+            {% endcomment %}
             <a href="{% url 'core:contact' %}" class="nav-link font-lato text-[11.5px] xl:text-[13px] 2xl:text-[14px] uppercase tracking-wider font-medium text-neutral-400 hover:text-white py-2 px-1.5 xl:px-2.5 2xl:px-3 relative rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan {% if request.resolver_match.url_name == 'contact' %}nav-link-active text-white font-semibold{% endif %}">
                 CONTACT
             </a>
@@ -127,8 +129,9 @@
             <span>COMPÉTENCES</span>
         </a>
 
-        <div class="pt-3 pb-2 px-3 text-[10px] font-righteous uppercase tracking-widest text-neutral-500 border-t border-neutral-900 mt-2">Contenus & Cursus</div>
+        <div class="pt-3 pb-2 px-3 text-[10px] font-righteous uppercase tracking-widest text-neutral-500 border-t border-neutral-900 mt-2">Articles & Cursus</div>
 
+        {% comment "Lien Formation temporairement retiré du menu mobile - tout le système reste actif" %}
         <a href="{% url 'courses:course_list' %}" onclick="window.__toggleMobileMenu && window.__toggleMobileMenu(false);"
            class="mobile-nav-link flex items-center justify-between px-3.5 py-3 rounded-lg text-sm font-lato font-medium tracking-wide transition-all min-h-[48px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan {% if 'courses' in request.resolver_match.namespaces %}bg-cyan/15 text-cyan border-l-2 border-cyan shadow-[0_0_12px_rgba(0,255,255,0.15)] font-semibold{% else %}text-neutral-300 hover:text-white hover:bg-white/5{% endif %}">
             <div class="flex items-center gap-3.5">
@@ -137,6 +140,7 @@
             </div>
             <span class="text-[10px] font-righteous px-2 py-0.5 rounded-full bg-tomato/20 text-tomato border border-tomato/40">DISPONIBLE</span>
         </a>
+        {% endcomment %}
 
         <a href="{% url 'blog:post_list' %}" onclick="window.__toggleMobileMenu && window.__toggleMobileMenu(false);"
            class="mobile-nav-link flex items-center gap-3.5 px-3.5 py-3 rounded-lg text-sm font-lato font-medium tracking-wide transition-all min-h-[48px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan {% if 'blog' in request.resolver_match.namespaces %}bg-cyan/15 text-cyan border-l-2 border-cyan shadow-[0_0_12px_rgba(0,255,255,0.15)] font-semibold{% else %}text-neutral-300 hover:text-white hover:bg-white/5{% endif %}">
