@@ -40,9 +40,9 @@
     <!-- Courses Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {% for course in courses %}
-        <article class="glass-card flex flex-col justify-between p-6 border border-white/10 rounded-2xl bg-neutral-900/60 backdrop-blur-md hover:border-cyan/40 transition-all group">
-            <div>
-                <div class="relative rounded-lg overflow-hidden mb-4 aspect-video bg-black">
+        <article class="glass-card flex flex-col justify-between p-5 sm:p-6 min-h-[440px] h-full border border-white/10 rounded-2xl bg-neutral-900/60 backdrop-blur-md hover:border-cyan/40 transition-all group">
+            <div class="flex-grow flex flex-col">
+                <div class="relative rounded-xl overflow-hidden mb-4 aspect-video bg-black">
                     <a href="{{ course.get_absolute_url }}">
                         {% if course.cover_image %}
                             <img src="{{ course.cover_image.url }}" alt="{{ course.title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
@@ -58,16 +58,16 @@
                     <span><i class="fa fa-clock-o mr-1" aria-hidden="true"></i> ~{{ course.total_duration_minutes }} min</span>
                 </div>
 
-                <h2 class="text-xl font-righteous text-white leading-snug mb-2.5 group-hover:text-cyan transition-colors">
+                <h2 class="text-lg sm:text-xl font-righteous text-white leading-snug mb-2.5 group-hover:text-cyan transition-colors">
                     <a href="{{ course.get_absolute_url }}">{{ course.title }}</a>
                 </h2>
 
-                <p class="text-neutral-400 text-sm mb-4 leading-relaxed">
+                <p class="text-neutral-400 text-sm mb-4 leading-relaxed flex-grow">
                     {{ course.short_description|truncatewords:24 }}
                 </p>
             </div>
 
-            <div class="border-t border-white/10 pt-4 mt-2 flex justify-between items-center">
+            <div class="border-t border-white/10 pt-4 mt-auto flex justify-between items-center">
                 <div>
                     <span class="text-2xl font-bold font-righteous text-cyan">{{ course.price }} {{ course.currency }}</span>
                     <span class="block text-[11px] text-neutral-500">Accès à vie</span>

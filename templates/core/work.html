@@ -103,18 +103,33 @@
                 <h1 class="sr-only">Mes projets de développeur web à Marseille</h1>
 
                 <!-- Projects Grid -->
-                <div class="w-full h-full max-h-[82vh] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-5 lg:gap-6">
+                <div class="w-full h-full lg:max-h-[82vh] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-5 sm:gap-6 pb-12 lg:pb-0">
                     {% for project in projects %}
-                    <div class="relative w-full h-full min-h-[180px] sm:min-h-[200px] lg:min-h-0">
+                    <div class="relative w-full h-full min-h-[240px] sm:min-h-[260px] lg:min-h-0">
                         <!-- Clickable Image Card -->
                         <a href="{{ project.url }}" target="_blank" rel="noopener noreferrer" class="block w-full h-full" aria-label="Visiter le site {{ project.name }} (ouvre dans un nouvel onglet)">
-                            <article class="relative overflow-hidden rounded-xl lg:rounded-2xl border-2 border-white/10 group cursor-pointer aspect-[16/10] sm:aspect-[4/3] lg:aspect-auto bg-[#0a0a0a] hover:border-cyan/50 transition-all duration-700 ease-out shadow-2xl hover:shadow-[0_12px_45px_rgba(0,255,255,0.2)] hover:-translate-y-1.5 h-full w-full" style="border-radius: 14px;">
-                                <div class="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden rounded-[12px]" style="border-radius: 12px;">
+                            <article class="relative overflow-hidden rounded-2xl border-2 border-white/10 group cursor-pointer aspect-[4/3] sm:aspect-[16/11] lg:aspect-auto bg-[#0a0a0a] hover:border-cyan/60 transition-all duration-500 ease-out shadow-2xl hover:shadow-[0_12px_45px_rgba(0,255,255,0.22)] hover:-translate-y-1.5 h-full w-full">
+                                <div class="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden rounded-[14px]">
                                     <img src="{% static project.image %}"
                                          alt="{{ project.name }}"
                                          loading="lazy"
                                          decoding="async"
-                                         class="scale-100 group-hover:scale-105 transition-transform duration-1000 opacity-90 group-hover:opacity-100 object-cover object-top w-full h-full absolute inset-0 rounded-[12px]" style="border-radius: 12px;">
+                                         class="scale-100 group-hover:scale-105 transition-transform duration-700 opacity-90 group-hover:opacity-100 object-cover object-top w-full h-full absolute inset-0 rounded-[14px]">
+                                </div>
+                                <!-- Project Details Overlay -->
+                                <div class="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 bg-gradient-to-t from-black/95 via-black/75 to-transparent flex items-end justify-between z-10 pointer-events-none transition-all duration-300">
+                                    <div class="pr-2">
+                                        <h2 class="font-righteous text-white text-base sm:text-lg tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] flex items-center gap-2">
+                                            {{ project.name }}
+                                            <span class="text-cyan text-xs font-righteous opacity-90 hidden sm:inline">&bull; Visiter</span>
+                                        </h2>
+                                        {% if project.tagline %}
+                                        <p class="font-lato text-xs text-neutral-300 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] mt-0.5 leading-snug">{{ project.tagline }}</p>
+                                        {% endif %}
+                                    </div>
+                                    <div class="w-8 h-8 rounded-full bg-cyan/20 border border-cyan/60 flex items-center justify-center text-cyan shrink-0 shadow-[0_0_10px_rgba(0,255,255,0.3)]">
+                                        <i class="fa fa-external-link text-[11px]" aria-hidden="true"></i>
+                                    </div>
                                 </div>
                             </article>
                         </a>

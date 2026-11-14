@@ -34,10 +34,8 @@
         // 1. Scene
         scene = new THREE.Scene();
 
-        // 2. Camera
-        const isMobile = window.innerWidth <= 768;
+        // 2. Camera with adaptive frustum
         camera = new THREE.PerspectiveCamera(45, width / height, 1, 2000);
-        camera.position.set(0, isMobile ? 0 : 20, isMobile ? 380 : 500);
 
         // 3. WebGL Renderer
         renderer = new THREE.WebGLRenderer({
@@ -46,8 +44,7 @@
             alpha: true,
             powerPreference: 'high-performance'
         });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        renderer.setSize(width, height, false);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setClearColor(0x000000, 0);
 
         // 4. Main Globe Pivot Group
@@ -63,8 +60,8 @@
         // 6. Event Listeners
         bindEvents();
 
-        // 7. Responsive sizing
-        onWindowResize();
+        // 7. Initial responsive framing calculation
+        updateCameraFraming();
 
         // 8. Animation Loop
         animate();
@@ -110,6 +107,7 @@
     }
 
     // User Interactions
+    // User Interactions (smooth pointer events for both mouse and touch)
     function bindEvents() {
         const dom = canvas;
 
@@ -119,6 +117,9 @@
             prevMouseY = e.clientY;
             rotationVelocityY = 0;
             rotationVelocityX = 0;
+            if (dom.setPointerCapture) {
+                try { dom.setPointerCapture(e.pointerId); } catch (_) {}
+            }
         });
 
         window.addEventListener('pointermove', (e) => {
@@ -133,8 +134,8 @@
 
                 rotationVelocityY = deltaX * 0.005;
                 rotationVelocityX = deltaY * 0.005;
-            } else {
-                // Subtle hover tilt responding to mouse cursor
+            } else if (e.pointerType === 'mouse') {
+                // Subtle hover tilt responding to mouse cursor (desktop mouse only)
                 const rect = dom.getBoundingClientRect();
                 const mouseX = (e.clientX - rect.left) / (rect.width || 500) - 0.5;
                 const mouseY = (e.clientY - rect.top) / (rect.height || 500) - 0.5;
@@ -142,23 +143,55 @@
             }
         });
 
-        window.addEventListener('pointerup', () => {
+        window.addEventListener('pointerup', (e) => {
+            isDragging = false;
+            if (dom.releasePointerCapture && e.pointerId) {
+                try { dom.releasePointerCapture(e.pointerId); } catch (_) {}
+            }
+        });
+
+        window.addEventListener('pointercancel', () => {
             isDragging = false;
         });
 
-        window.addEventListener('resize', onWindowResize);
+        window.addEventListener('resize', updateCameraFraming);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(updateCameraFraming, 150);
+        });
     }
 
-    function onWindowResize() {
+    // Adaptive Camera & Frustum Framing:
+    // Guarantees that the entire 3D sphere is 100% visible on any screen width/height,
+    // in portrait as well as landscape, with zero clipping on any edge.
+    function updateCameraFraming() {
         if (!container || !renderer || !camera) return;
         const rect = container.getBoundingClientRect();
-        width = rect.width || container.clientWidth || 560;
-        height = rect.height || container.clientHeight || 560;
+        width = Math.round(rect.width) || container.clientWidth || 560;
+        height = Math.round(rect.height) || container.clientHeight || 560;
 
+        if (width <= 0 || height <= 0) return;
+
+        const aspect = width / height;
+        camera.aspect = aspect;
+
+        // Globe diameter is GLOBE_RADIUS * 2 (330 units).
+        // Target fill factor leaves an intentional 13% clear breathing room around
+        // the outer circumference so the continents and 3D tilts never touch the edges.
         const isMobile = window.innerWidth <= 768;
-        camera.position.set(0, isMobile ? 0 : 20, isMobile ? 380 : 500);
-        camera.aspect = width / height;
+        const fillFactor = isMobile ? 0.74 : 0.80;
+        const requiredSpan = (GLOBE_RADIUS * 2) / fillFactor;
+
+        const fovRad = (camera.fov * Math.PI) / 180;
+        const halfFovTan = Math.tan(fovRad / 2); // tan(22.5 deg) ~0.4142
+
+        // To ensure min(horizontalVisibleSpan, verticalVisibleSpan) >= requiredSpan:
+        const minAspectFactor = Math.min(1, aspect);
+        const targetDistance = requiredSpan / (2 * halfFovTan * minAspectFactor);
+
+        const targetY = isMobile ? 0 : 12;
+        camera.position.set(0, targetY, Math.max(targetDistance, 490));
         camera.updateProjectionMatrix();
+
         renderer.setSize(width, height, false);
     }
 

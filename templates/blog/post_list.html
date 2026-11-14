@@ -42,10 +42,10 @@
     <!-- Articles Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {% for post in page_obj %}
-        <article class="glass-card flex flex-col justify-between p-6 border border-white/10 rounded-2xl bg-neutral-900/60 backdrop-blur-md hover:border-cyan/40 transition-all group">
-            <div>
+        <article class="glass-card flex flex-col justify-between p-5 sm:p-6 min-h-[420px] h-full border border-white/10 rounded-2xl bg-neutral-900/60 backdrop-blur-md hover:border-cyan/40 transition-all group">
+            <div class="flex-grow flex flex-col">
                 {% if post.cover_image %}
-                <div class="relative rounded-lg overflow-hidden mb-4 aspect-video bg-black">
+                <div class="relative rounded-xl overflow-hidden mb-4 aspect-video bg-black">
                     <a href="{{ post.get_absolute_url }}">
                         <img src="{{ post.cover_image.url }}" alt="{{ post.title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </a>
@@ -60,11 +60,11 @@
                     <span><i class="fa fa-clock-o mr-1" aria-hidden="true"></i> {{ post.reading_time_minutes }} min</span>
                 </div>
 
-                <h2 class="text-xl font-righteous text-white leading-snug mb-3 group-hover:text-cyan transition-colors">
+                <h2 class="text-lg sm:text-xl font-righteous text-white leading-snug mb-3 group-hover:text-cyan transition-colors">
                     <a href="{{ post.get_absolute_url }}">{{ post.title }}</a>
                 </h2>
 
-                <p class="text-neutral-400 text-sm mb-4 leading-relaxed">
+                <p class="text-neutral-400 text-sm mb-4 leading-relaxed flex-grow">
                     {{ post.excerpt|truncatewords:22 }}
                 </p>
 
@@ -77,7 +77,7 @@
                 {% endif %}
             </div>
 
-            <div class="border-t border-white/10 pt-3.5 mt-2 flex justify-between items-center text-xs">
+            <div class="border-t border-white/10 pt-3.5 mt-auto flex justify-between items-center text-xs">
                 <span class="text-neutral-500"><i class="fa fa-user-o mr-1" aria-hidden="true"></i> {{ post.author.display_name|default:"Mickael" }}</span>
                 <a href="{{ post.get_absolute_url }}" class="text-cyan group-hover:text-tomato font-righteous tracking-wide text-xs transition-colors">Lire l'article &rarr;</a>
             </div>
