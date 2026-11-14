@@ -32,5 +32,6 @@ def global_context(request):
         "ENROLLED_COURSES_COUNT": enrolled_courses_count,
         "LINKEDIN_URL": "https://www.linkedin.com/in/mickael-developpeur/",
         "GITHUB_URL": "https://github.com/mickaelcode",
+        "INSTAGRAM_URL": "https://www.instagram.com/mickael_code/",
         "TWITTER_URL": "https://twitter.com/mickaelcode",
     }
