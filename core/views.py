@@ -134,7 +134,10 @@ def contact_view(request):
             else:
                 client_ip = request.META.get("REMOTE_ADDR", "")
             contact.ip_address = client_ip
-            contact.save()
+            try:
+                contact.save()
+            except Exception as db_err:
+                logger.warning("Impossible d'enregistrer le contact en base de données: %s", db_err)
 
             # Email dispatching
             name = form.cleaned_data["name"]

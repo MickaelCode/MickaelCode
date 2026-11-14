@@ -20,4 +20,4 @@ cmds = [
 ]
 
 [start]
-cmd = ". /opt/venv/bin/activate && gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT"
+cmd = ". /opt/venv/bin/activate && python manage.py migrate --no-input && gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT"
