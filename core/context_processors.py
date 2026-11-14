@@ -30,8 +30,7 @@ def global_context(request):
         "CURRENT_YEAR": timezone.now().year,
         "UNREAD_NOTIFICATIONS_COUNT": unread_notifications_count,
         "ENROLLED_COURSES_COUNT": enrolled_courses_count,
+        "INSTAGRAM_URL": "https://www.instagram.com/mickael_code/",
         "LINKEDIN_URL": "https://www.linkedin.com/in/mickael-developpeur/",
         "GITHUB_URL": "https://github.com/mickaelcode",
-        "INSTAGRAM_URL": "https://www.instagram.com/mickael_code/",
-        "TWITTER_URL": "https://twitter.com/mickaelcode",
     }
