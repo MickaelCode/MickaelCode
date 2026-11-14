@@ -146,7 +146,10 @@ def contact_view(request):
             message = form.cleaned_data["message"]
 
             recipient_email = getattr(settings, "CONTACT_EMAIL", "mickaelbn@gmail.com")
-            from_email = settings.DEFAULT_FROM_EMAIL
+            if getattr(settings, "EMAIL_HOST_USER", None):
+                from_email = f"MickaelCode <{settings.EMAIL_HOST_USER}>"
+            else:
+                from_email = settings.DEFAULT_FROM_EMAIL
 
             email_subject = f"[Contact MickaelCode] {subject}"
             email_body = (
@@ -178,11 +181,13 @@ def contact_view(request):
             except Exception as e:
                 # Log error server-side without leaking credentials or internal details
                 logger.error("Échec de l'envoi de l'email de contact: %s", str(e))
-                messages.error(
-                    request,
+                error_msg = (
                     "Une erreur technique est survenue lors de l'envoi de votre message. "
                     "Veuillez réessayer dans un instant ou m'écrire directement par email."
                 )
+                if settings.DEBUG:
+                    error_msg += f" (Détail: {e})"
+                messages.error(request, error_msg)
                 return render(request, "core/contact.html", {"form": form})
         else:
             messages.error(request, "Veuillez corriger les erreurs indiquées dans le formulaire.")
