@@ -50,9 +50,9 @@
     {% include "includes/person_json_ld.html" %}
 </head>
 
-<body class="bg-black text-white font-lato overflow-x-hidden no-scrollbar">
+<body class="bg-black text-white font-lato overflow-x-hidden">
 
-    <div id="container" class="relative w-full h-[100dvh] min-h-[100dvh] overflow-x-hidden overflow-y-auto lg:overflow-hidden bg-black no-scrollbar">
+    <div id="container" class="relative w-full h-screen overflow-hidden bg-black">
 
         <!-- Navigation Menu -->
         {% include "includes/navbar.html" %}
@@ -102,7 +102,7 @@
         </button>
 
         <!-- Profile Image in Background -->
-        <div id="pic" class="pointer-events-none fixed inset-0 h-[100dvh] w-full z-0 overflow-hidden lg:absolute lg:inset-auto lg:top-0 lg:right-0 lg:w-auto lg:h-auto">
+        <div id="pic" class="pointer-events-none">
             <style>
                 @media (min-width: 1024px) {
                     #pic img {
@@ -113,7 +113,7 @@
                     }
                 }
             </style>
-            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="fixed top-0 h-[100dvh] w-auto max-w-none object-cover opacity-75 hero-mobile-pic lg:absolute lg:opacity-100 lg:top-[40px] lg:right-[20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
+            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="absolute top-0 h-full w-auto max-w-none object-cover opacity-75 hero-mobile-pic lg:opacity-100 lg:top-[40px] lg:right-[20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
         </div>
 
     </div>
