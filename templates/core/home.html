@@ -108,19 +108,7 @@
                     #pic img {
                         position: fixed !important;
                         top: 0 !important;
-                        right: -240px !important;
-                        height: 100% !important;
-                        height: 100dvh !important;
-                        z-index: 0 !important;
-                        pointer-events: none !important;
-                        opacity: 0.60 !important;
-                    }
-                }
-                @media (min-width: 609px) and (max-width: 1023px) {
-                    #pic img {
-                        position: fixed !important;
-                        top: 0 !important;
-                        right: -150px !important;
+                        right: -180px !important;
                         height: 100% !important;
                         height: 100dvh !important;
                         z-index: 0 !important;
@@ -128,17 +116,29 @@
                         opacity: 0.65 !important;
                     }
                 }
+                @media (min-width: 609px) and (max-width: 1023px) {
+                    #pic img {
+                        position: fixed !important;
+                        top: 0 !important;
+                        right: -110px !important;
+                        height: 100% !important;
+                        height: 100dvh !important;
+                        z-index: 0 !important;
+                        pointer-events: none !important;
+                        opacity: 0.70 !important;
+                    }
+                }
                 @media (min-width: 1024px) {
                     #pic img {
                         width: 700px !important;
                         height: 700px !important;
                         top: 40px !important;
-                        right: -20px !important;
+                        right: 0px !important;
                         opacity: 1 !important;
                     }
                 }
             </style>
-            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="absolute top-0 h-full w-auto max-w-none object-cover opacity-60 hero-mobile-pic lg:opacity-100 lg:top-[40px] lg:right-[-20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
+            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="absolute top-0 h-full w-auto max-w-none object-cover opacity-65 hero-mobile-pic lg:opacity-100 lg:top-[40px] lg:right-[0px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
         </div>
 
     </div>
