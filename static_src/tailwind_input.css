@@ -277,25 +277,37 @@
     scrollbar-width: none !important;
   }
 
-  /* Hero portrait photo: resilient responsive framing on mobile, 44px rounded card on desktop */
+  /* Hero portrait photo: sleek responsive framing shifted further to the right */
   .hero-mobile-pic {
-    right: clamp(-110px, -20vw, -40px);
+    right: -240px;
   }
-  @media (max-width: 1023px) {
+  @media (max-width: 608px) {
     .hero-mobile-pic {
       position: fixed !important;
       top: 0 !important;
-      right: clamp(-110px, -20vw, -40px) !important;
+      right: -240px !important;
       height: 100% !important;
       height: 100dvh !important;
       z-index: 0 !important;
       pointer-events: none !important;
-      opacity: 0.85 !important;
+      opacity: 0.60 !important;
+    }
+  }
+  @media (min-width: 609px) and (max-width: 1023px) {
+    .hero-mobile-pic {
+      position: fixed !important;
+      top: 0 !important;
+      right: -150px !important;
+      height: 100% !important;
+      height: 100dvh !important;
+      z-index: 0 !important;
+      pointer-events: none !important;
+      opacity: 0.65 !important;
     }
   }
   @media (min-width: 1024px) {
     .hero-mobile-pic {
-      right: 20px;
+      right: -20px !important;
     }
   }
 }
