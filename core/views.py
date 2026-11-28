@@ -169,23 +169,14 @@ def contact_view(request):
                     reply_to=[email],
                 )
                 email_message.send(fail_silently=False)
-
-                # Record successful submission timestamp to prevent double-click abuse
-                request.session["last_contact_submission_time"] = now
-                messages.success(request, "Votre message a été envoyé avec succès ! Je vous répondrai dans les plus brefs délais.")
-                return redirect("core:contact")
-
             except Exception as e:
-                # Log error server-side without leaking credentials or internal details
-                logger.error("Échec de l'envoi de l'email de contact: %s", str(e))
-                error_msg = (
-                    "Une erreur technique est survenue lors de l'envoi de votre message. "
-                    "Veuillez réessayer dans un instant ou m'écrire directement par email."
-                )
-                if settings.DEBUG:
-                    error_msg += f" (Détail: {e})"
-                messages.error(request, error_msg)
-                return render(request, "core/contact.html", {"form": form})
+                # Log server-side warning without penalizing the user whose message is safely in DB
+                logger.warning("Échec de l'envoi de la notification email (réseau SMTP indisponible): %s", str(e))
+
+            # Database persistence succeeded: reward user with clean success feedback
+            request.session["last_contact_submission_time"] = now
+            messages.success(request, "Votre message a été envoyé avec succès ! Je vous répondrai dans les plus brefs délais.")
+            return redirect("core:contact")
         else:
             messages.error(request, "Veuillez corriger les erreurs indiquées dans le formulaire.")
     else:
