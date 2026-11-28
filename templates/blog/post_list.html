@@ -42,15 +42,16 @@
     <!-- Articles Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {% for post in page_obj %}
-        <article class="glass-card flex flex-col justify-between p-5 sm:p-6 min-h-[420px] h-full border border-white/10 rounded-2xl bg-neutral-900/60 backdrop-blur-md hover:border-cyan/40 transition-all group">
-            <div class="flex-grow flex flex-col">
+        <article class="relative glass-card flex flex-col justify-between p-5 sm:p-6 min-h-[420px] h-full border border-white/10 rounded-2xl bg-neutral-900/60 backdrop-blur-md hover:border-cyan/40 hover:-translate-y-1 hover:shadow-[0_12px_35px_rgba(0,255,255,0.15)] transition-all duration-300 group cursor-pointer">
+            <!-- Lien recouvrant toute la card -->
+            <a href="{{ post.get_absolute_url }}" class="absolute inset-0 z-10 rounded-2xl" aria-label="Lire l'article {{ post.title }}"></a>
+
+            <div class="flex-grow flex flex-col relative z-0 pointer-events-none">
                 {% if post.cover_image %}
                 <div class="relative rounded-xl overflow-hidden mb-4 aspect-video bg-black">
-                    <a href="{{ post.get_absolute_url }}">
-                        <img src="{{ post.cover_image.url }}" alt="{{ post.title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                    </a>
+                    <img src="{{ post.cover_image.url }}" alt="{{ post.title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     {% if post.category %}
-                        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-righteous bg-tomato/90 text-white shadow-md">{{ post.category.name }}</span>
+                        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-righteous bg-tomato/90 text-white shadow-md z-20">{{ post.category.name }}</span>
                     {% endif %}
                 </div>
                 {% endif %}
@@ -61,7 +62,7 @@
                 </div>
 
                 <h2 class="text-lg sm:text-xl font-righteous text-white leading-snug mb-3 group-hover:text-cyan transition-colors">
-                    <a href="{{ post.get_absolute_url }}">{{ post.title }}</a>
+                    {{ post.title }}
                 </h2>
 
                 <p class="text-neutral-400 text-sm mb-4 leading-relaxed flex-grow">
@@ -69,7 +70,7 @@
                 </p>
 
                 {% if post.tags.all %}
-                <div class="flex flex-wrap gap-1.5 mb-4">
+                <div class="flex flex-wrap gap-1.5 mb-4 relative z-20 pointer-events-auto">
                     {% for tag in post.tags.all %}
                         <a href="{% url 'blog:tag_detail' tag.slug %}" class="px-2 py-0.5 rounded-full text-[10px] font-righteous bg-tomato/15 text-tomato border border-tomato/30 hover:bg-tomato hover:text-white transition-colors">#{{ tag.name }}</a>
                     {% endfor %}
@@ -77,9 +78,9 @@
                 {% endif %}
             </div>
 
-            <div class="border-t border-white/10 pt-3.5 mt-auto flex justify-between items-center text-xs">
+            <div class="border-t border-white/10 pt-3.5 mt-auto flex justify-between items-center text-xs relative z-0 pointer-events-none">
                 <span class="text-neutral-500"><i class="fa fa-user-o mr-1" aria-hidden="true"></i> {{ post.author.display_name|default:"Mickael" }}</span>
-                <a href="{{ post.get_absolute_url }}" class="text-cyan group-hover:text-tomato font-righteous tracking-wide text-xs transition-colors">Lire l'article &rarr;</a>
+                <span class="text-cyan group-hover:text-tomato font-righteous tracking-wide text-xs transition-colors flex items-center gap-1">Lire l'article <span class="group-hover:translate-x-1 transition-transform">&rarr;</span></span>
             </div>
         </article>
         {% empty %}

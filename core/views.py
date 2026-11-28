@@ -146,10 +146,7 @@ def contact_view(request):
             message = form.cleaned_data["message"]
 
             recipient_email = getattr(settings, "CONTACT_EMAIL", "mickaelbn@gmail.com")
-            if getattr(settings, "EMAIL_HOST_USER", None):
-                from_email = f"MickaelCode <{settings.EMAIL_HOST_USER}>"
-            else:
-                from_email = settings.DEFAULT_FROM_EMAIL
+            from_email = settings.DEFAULT_FROM_EMAIL
 
             email_subject = f"[Contact MickaelCode] {subject}"
             email_body = (

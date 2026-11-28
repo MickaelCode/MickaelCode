@@ -104,16 +104,29 @@
         <!-- Profile Image in Background -->
         <div id="pic" class="pointer-events-none">
             <style>
+                @media (max-width: 1023px) {
+                    #pic img {
+                        position: fixed !important;
+                        top: 0 !important;
+                        right: clamp(-110px, -20vw, -40px) !important;
+                        height: 100% !important;
+                        height: 100dvh !important;
+                        z-index: 0 !important;
+                        pointer-events: none !important;
+                        opacity: 0.85 !important;
+                    }
+                }
                 @media (min-width: 1024px) {
                     #pic img {
                         width: 700px !important;
                         height: 700px !important;
                         top: 40px !important;
                         right: 20px !important;
+                        opacity: 1 !important;
                     }
                 }
             </style>
-            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="absolute top-0 h-full w-auto max-w-none object-cover opacity-75 hero-mobile-pic lg:opacity-100 lg:top-[40px] lg:right-[20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
+            <img src="{% static 'img/profil_portfolio.png' %}" alt="image_profil" class="absolute top-0 h-full w-auto max-w-none object-cover opacity-85 hero-mobile-pic lg:opacity-100 lg:top-[40px] lg:right-[20px] lg:w-[700px] lg:h-[700px] lg:rounded-[44px]">
         </div>
 
     </div>

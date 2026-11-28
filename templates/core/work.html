@@ -116,21 +116,6 @@
                                          decoding="async"
                                          class="scale-100 group-hover:scale-105 transition-transform duration-700 opacity-90 group-hover:opacity-100 object-cover object-top w-full h-full absolute inset-0 rounded-[12px] lg:rounded-[14px]">
                                 </div>
-                                <!-- Project Details Overlay -->
-                                <div class="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 bg-gradient-to-t from-black/95 via-black/75 to-transparent flex items-end justify-between z-10 pointer-events-none transition-all duration-300">
-                                    <div class="pr-2">
-                                        <h2 class="font-righteous text-white text-base sm:text-lg tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] flex items-center gap-2">
-                                            {{ project.name }}
-                                            <span class="text-cyan text-xs font-righteous opacity-90 hidden sm:inline">&bull; Visiter</span>
-                                        </h2>
-                                        {% if project.tagline %}
-                                        <p class="font-lato text-xs text-neutral-300 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] mt-0.5 leading-snug">{{ project.tagline }}</p>
-                                        {% endif %}
-                                    </div>
-                                    <div class="w-8 h-8 rounded-full bg-cyan/20 border border-cyan/60 flex items-center justify-center text-cyan shrink-0 shadow-[0_0_10px_rgba(0,255,255,0.3)]">
-                                        <i class="fa fa-external-link text-[11px]" aria-hidden="true"></i>
-                                    </div>
-                                </div>
                             </article>
                         </a>
                     </div>

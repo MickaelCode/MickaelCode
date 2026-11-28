@@ -33,13 +33,35 @@ ENV/
 # Django specific
 *.log
 local_settings.py
-db.sqlite3
-db.sqlite3-journal
 /media/
 /staticfiles/
 
-# Environment variables
+# SQLite databases, backups, journals and WAL
+db.sqlite3
+db.sqlite3*
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Database exports, dumps and fixtures
+*.sql
+*.dump
+datadump*.json
+dump*.json
+*.json.gz
+
+# Environment variables and secrets
 .env
+.env.local
+.env.*.local
+*.env
+!.env.example
 
 # IDE & OS
 .vscode/

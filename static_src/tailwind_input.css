@@ -277,19 +277,20 @@
     scrollbar-width: none !important;
   }
 
-  /* Hero portrait photo: positioned in the right 1/3 of the screen on mobile, 44px rounded card on desktop */
+  /* Hero portrait photo: resilient responsive framing on mobile, 44px rounded card on desktop */
   .hero-mobile-pic {
-    right: calc(33vw - 47vh);
+    right: clamp(-110px, -20vw, -40px);
   }
   @media (max-width: 1023px) {
     .hero-mobile-pic {
       position: fixed !important;
       top: 0 !important;
-      right: calc(33vw - 47vh) !important;
+      right: clamp(-110px, -20vw, -40px) !important;
       height: 100% !important;
       height: 100dvh !important;
       z-index: 0 !important;
       pointer-events: none !important;
+      opacity: 0.85 !important;
     }
   }
   @media (min-width: 1024px) {

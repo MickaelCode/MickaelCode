@@ -114,10 +114,10 @@
         <h3 class="text-xl font-righteous text-white mb-4">Articles similaires</h3>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             {% for rel in related_posts %}
-            <article class="glass-card p-5 border border-white/10 rounded-xl bg-neutral-900/60 hover:border-cyan/40 transition-all">
-                <h4 class="text-sm font-righteous text-white hover:text-cyan mb-2"><a href="{{ rel.get_absolute_url }}">{{ rel.title }}</a></h4>
+            <a href="{{ rel.get_absolute_url }}" class="glass-card p-5 border border-white/10 rounded-xl bg-neutral-900/60 hover:border-cyan/40 hover:-translate-y-0.5 transition-all block group">
+                <h4 class="text-sm font-righteous text-white group-hover:text-cyan mb-2 transition-colors">{{ rel.title }}</h4>
                 <div class="text-xs text-neutral-500"><i class="fa fa-clock-o mr-1" aria-hidden="true"></i> {{ rel.reading_time_minutes }} min</div>
-            </article>
+            </a>
             {% endfor %}
         </div>
     </div>
