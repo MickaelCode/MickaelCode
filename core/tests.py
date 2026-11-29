@@ -186,12 +186,13 @@ class CoreTests(TestCase):
                 "bot_field": "",
             })
 
-            # Should not crash 500, should render 200 with error message
-            self.assertEqual(response.status_code, 200)
-            self.assertContains(response, "Une erreur technique est survenue")
-            # Should preserve submitted form values
-            self.assertContains(response, "Client Réel")
-            self.assertContains(response, "client@example.com")
+            # Should persist message to database and redirect 302 with success message
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(ContactMessage.objects.filter(email="client@example.com").count(), 1)
+            # Follow redirect to verify user success feedback
+            redirect_response = self.client.get(response.url)
+            self.assertEqual(redirect_response.status_code, 200)
+            self.assertContains(redirect_response, "Votre message a été envoyé avec succès")
 
 
     def test_robots_txt(self):
