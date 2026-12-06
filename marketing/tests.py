@@ -9,13 +9,20 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from blog.models import Post
-from marketing.models import LeadMagnetDownloadToken, LeadMagnetLead, NewsletterSubscriber
+from marketing.models import (
+    LeadMagnetDownloadToken,
+    LeadMagnetLead,
+    LeadMagnetResource,
+    NewsletterSubscriber,
+)
 
 User = get_user_model()
 
@@ -291,10 +298,49 @@ class LeadMagnetTests(TestCase):
         for public_path in [
             "/static/nextjs-studio-starter.zip",
             "/media/nextjs-studio-starter.zip",
+            "/media/_private_lead_magnets/nextjs-studio-starter.zip",
+            "/media/.hidden/nextjs-studio-starter.zip",
             "/private_storage/lead_magnets/nextjs-studio-starter.zip",
         ]:
             resp = self.client.get(public_path)
             self.assertEqual(resp.status_code, 404)
+
+    def test_admin_resource_zip_upload_and_validation(self):
+        # Remove default archive so only the admin-uploaded file is used
+        self.archive_path.unlink()
+        resource = LeadMagnetResource.objects.get(slug="nextjs-studio-starter")
+
+        # Reject non-ZIP file
+        bad_file = SimpleUploadedFile("fake.zip", b"not a real zip", content_type="application/zip")
+        resource.archive_file = bad_file
+        with self.assertRaises(ValidationError):
+            resource.full_clean()
+
+        # Accept genuine ZIP uploaded via admin model
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("nextjs-studio-starter/package.json", '{"name":"admin-uploaded"}')
+        valid_zip = SimpleUploadedFile("uploaded_starter.zip", buf.getvalue(), content_type="application/zip")
+
+        resource.archive_file = valid_zip
+        resource.full_clean()
+        resource.save()
+
+        # Verify download delivers the admin-uploaded ZIP with canonical filename
+        resp = self.client.post(
+            reverse("marketing:lead_magnet_request"),
+            {"email": "adminupload@example.com", "lead_magnet": "nextjs-studio-starter"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["archive_available"])
+
+        dl = self.client.get(resp.json()["download_url"])
+        self.assertEqual(dl.status_code, 200)
+        self.assertIn('filename="nextjs-studio-starter.zip"', dl["Content-Disposition"])
+        content = b"".join(dl.streaming_content)
+        with zipfile.ZipFile(io.BytesIO(content), "r") as zf:
+            self.assertIn("admin-uploaded", zf.read("nextjs-studio-starter/package.json").decode("utf-8"))
 
     # 10. Limitation des requêtes abusives (Rate limiting -> 429)
     def test_lead_magnet_request_rate_limiting_triggers_429(self):

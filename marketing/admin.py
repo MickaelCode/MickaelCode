@@ -2,7 +2,7 @@ import csv
 from django.contrib import admin
 from django.http import HttpResponse
 from unfold.admin import ModelAdmin
-from .models import LeadMagnetDownloadToken, LeadMagnetLead, NewsletterSubscriber
+from .models import LeadMagnetDownloadToken, LeadMagnetLead, LeadMagnetResource, NewsletterSubscriber
 
 
 def _csv_safe(value):
@@ -123,6 +123,52 @@ class LeadMagnetLeadAdmin(ModelAdmin):
     def revoke_marketing_consent(self, request, queryset):
         updated = queryset.filter(marketing_consent=True).update(marketing_consent=False)
         self.message_user(request, f"Consentement marketing révoqué pour {updated} prospect(s).")
+
+
+@admin.register(LeadMagnetResource)
+class LeadMagnetResourceAdmin(ModelAdmin):
+    list_display = [
+        "slug",
+        "title",
+        "download_filename",
+        "archive_status",
+        "is_active",
+        "updated_at",
+    ]
+    list_filter = ["is_active", "updated_at"]
+    search_fields = ["slug", "title", "download_filename"]
+    readonly_fields = ["archive_status", "created_at", "updated_at"]
+    fieldsets = (
+        (
+            "Ressource téléchargeable (Stockage privé)",
+            {
+                "fields": (
+                    "slug",
+                    "title",
+                    "download_filename",
+                    "archive_file",
+                    "is_active",
+                    "archive_status",
+                )
+            },
+        ),
+        (
+            "Dates",
+            {"fields": ("created_at", "updated_at")},
+        ),
+    )
+
+    @admin.display(description="État de l'archive privée")
+    def archive_status(self, obj):
+        from .lead_magnets import resolve_local_archive_path
+
+        if not obj or not obj.slug:
+            return "Non enregistrée"
+        path = resolve_local_archive_path(obj.slug)
+        if path and path.is_file():
+            size_mb = path.stat().st_size / (1024 * 1024)
+            return f"Prête ({size_mb:.2f} Mo)"
+        return "Aucune archive ZIP détectée — uploadez le fichier ci-dessus"
 
 
 @admin.register(LeadMagnetDownloadToken)

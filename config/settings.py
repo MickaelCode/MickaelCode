@@ -370,6 +370,11 @@ UNFOLD = {
                         "link": "/admin/marketing/newslettersubscriber/",
                     },
                     {
+                        "title": "Fichiers Lead Magnet (ZIP)",
+                        "icon": "folder_zip",
+                        "link": "/admin/marketing/leadmagnetresource/",
+                    },
+                    {
                         "title": "Prospects Lead Magnet",
                         "icon": "download",
                         "link": "/admin/marketing/leadmagnetlead/",

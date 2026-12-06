@@ -1,10 +1,70 @@
 import hashlib
 import secrets
 import uuid
+import zipfile
 from datetime import timedelta
+from pathlib import Path
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 from django.db.models import F
 from django.utils import timezone
+from django.utils.deconstruct import deconstructible
+
+
+@deconstructible
+class PrivateLeadMagnetStorage(FileSystemStorage):
+    """
+    Private file storage for lead magnet archives located outside static/ and public media/.
+    Dynamically reads settings.PRIVATE_LEAD_MAGNETS_DIR so tests and Railway Volumes work seamlessly.
+    """
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("base_url", None)
+        super().__init__(*args, **kwargs)
+
+    @property
+    def location(self):
+        raw_dir = getattr(
+            settings,
+            "PRIVATE_LEAD_MAGNETS_DIR",
+            Path(settings.BASE_DIR) / "private_storage" / "lead_magnets",
+        )
+        path = Path(raw_dir).resolve()
+        path.mkdir(parents=True, exist_ok=True)
+        return str(path)
+
+    def url(self, name):
+        # Never expose a public URL for private lead magnet archives
+        return ""
+
+
+private_lead_magnet_storage = PrivateLeadMagnetStorage()
+
+
+def validate_zip_archive(file_obj):
+    """
+    Validates that an uploaded lead magnet file has a .zip extension and valid ZIP structure.
+    """
+    name = getattr(file_obj, "name", "")
+    if not name.lower().endswith(".zip"):
+        raise ValidationError("Seules les archives au format .zip sont acceptées.")
+
+    try:
+        pos = file_obj.tell()
+    except Exception:
+        pos = None
+
+    try:
+        file_obj.seek(0)
+        if not zipfile.is_zipfile(file_obj):
+            raise ValidationError("Le fichier envoyé n'est pas une archive ZIP valide.")
+    finally:
+        if pos is not None:
+            try:
+                file_obj.seek(pos)
+            except Exception:
+                pass
 
 
 class NewsletterSubscriber(models.Model):
@@ -236,3 +296,49 @@ class LeadMagnetDownloadToken(models.Model):
 
     def __str__(self):
         return f"Token #{self.pk} ({self.lead.lead_magnet}) - {self.use_count}/{self.max_uses}"
+
+
+class LeadMagnetResource(models.Model):
+    """
+    Admin-manageable private ZIP archive for a lead magnet (e.g., nextjs-studio-starter).
+    Stored in PrivateLeadMagnetStorage outside public static/ and media/ URLs.
+    """
+    slug = models.SlugField(
+        max_length=100,
+        unique=True,
+        default="nextjs-studio-starter",
+        verbose_name="Identifiant (slug)"
+    )
+    title = models.CharField(
+        max_length=200,
+        default="Starter Kit Next.js — NOVA Studio",
+        verbose_name="Nom de la ressource"
+    )
+    download_filename = models.CharField(
+        max_length=120,
+        default="nextjs-studio-starter.zip",
+        verbose_name="Nom du fichier téléchargé"
+    )
+    archive_file = models.FileField(
+        storage=private_lead_magnet_storage,
+        upload_to="",
+        blank=True,
+        null=True,
+        validators=[validate_zip_archive],
+        verbose_name="Archive ZIP privée",
+        help_text=(
+            "Uploadez ici l'archive .zip (ex: nextjs-studio-starter.zip). "
+            "Elle est stockée de manière privée et délivrée uniquement via jeton temporaire."
+        ),
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Téléchargement actif")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Créé le")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Mis à jour le")
+
+    class Meta:
+        verbose_name = "Fichier Lead Magnet (ZIP)"
+        verbose_name_plural = "Fichiers Lead Magnet (ZIP)"
+        ordering = ["slug"]
+
+    def __str__(self):
+        return f"{self.title} ({self.slug})"

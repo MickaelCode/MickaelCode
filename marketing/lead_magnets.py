@@ -66,6 +66,8 @@ def get_private_lead_magnets_dir() -> Path:
 def resolve_local_archive_path(slug: str):
     """
     Safely resolves the local private ZIP file path for an authorized lead magnet.
+    Checks an active LeadMagnetResource uploaded via Django Admin first,
+    then falls back to PRIVATE_LEAD_MAGNETS_DIR / filename.
     Prevents directory traversal and verifies the file exists and is a valid ZIP archive.
     Returns a resolved Path if valid and available, or None otherwise.
     """
@@ -74,6 +76,24 @@ def resolve_local_archive_path(slug: str):
         return None
 
     private_dir = get_private_lead_magnets_dir()
+
+    # 1. Check admin-uploaded LeadMagnetResource (if present and active)
+    try:
+        from .models import LeadMagnetResource
+
+        resource = LeadMagnetResource.objects.filter(slug=slug, is_active=True).first()
+        if resource and resource.archive_file and resource.archive_file.name:
+            uploaded_candidate = Path(resource.archive_file.path).resolve()
+            try:
+                uploaded_candidate.relative_to(private_dir)
+                if uploaded_candidate.is_file() and zipfile.is_zipfile(uploaded_candidate):
+                    return uploaded_candidate
+            except ValueError:
+                logger.error("Blocked path traversal on LeadMagnetResource for slug=%s", slug)
+    except Exception as exc:
+        logger.warning("Could not inspect LeadMagnetResource for slug=%s (%s)", slug, exc.__class__.__name__)
+
+    # 2. Fallback to standard filename in PRIVATE_LEAD_MAGNETS_DIR
     candidate = (private_dir / cfg["filename"]).resolve()
 
     # Defense-in-depth: ensure the resolved path stays strictly inside private_dir
