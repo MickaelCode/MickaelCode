@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="fr" class="dark">
+<html lang="fr" class="dark about-mobile-fixed no-scrollbar">
 
 <head>
     <meta charset="UTF-8">
@@ -110,26 +110,64 @@
             }
         }
 
+        /* Mobile & Tablet Viewport Lock + No Scrollbar (<= 1023px) */
+        @media (max-width: 1023px) {
+            html.about-mobile-fixed,
+            html.about-mobile-fixed body {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                height: 100dvh !important;
+                overflow: hidden !important;
+                overscroll-behavior: none !important;
+                -ms-overflow-style: none !important;
+                scrollbar-width: none !important;
+            }
+            html.about-mobile-fixed::-webkit-scrollbar,
+            html.about-mobile-fixed body::-webkit-scrollbar,
+            html.about-mobile-fixed #container::-webkit-scrollbar {
+                display: none !important;
+                width: 0 !important;
+                height: 0 !important;
+                background: transparent !important;
+            }
+            html.about-mobile-fixed #container {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                height: 100dvh !important;
+                min-height: 0 !important;
+                overflow: hidden !important;
+                overscroll-behavior: none !important;
+                touch-action: none !important;
+            }
+            html.about-mobile-fixed #globe-container,
+            html.about-mobile-fixed #box1 {
+                position: fixed !important;
+            }
+            html.about-mobile-fixed #btncontact,
+            html.about-mobile-fixed #burger-menu-btn,
+            html.about-mobile-fixed #mobile-nav-backdrop {
+                touch-action: manipulation !important;
+            }
+            html.about-mobile-fixed #mobile-nav-drawer,
+            html.about-mobile-fixed #mobile-nav-drawer nav {
+                touch-action: pan-y !important;
+            }
+        }
+
         /* Mobile & Smartphone Responsive Layout (320px - 768px) */
         @media (max-width: 768px) {
-            #container {
-                position: relative !important;
-                display: block !important;
-                width: 100% !important;
-                height: 100vh !important;
-                min-height: 100dvh !important;
-                overflow-x: hidden !important;
-                overflow-y: hidden !important;
-            }
-
-            /* Responsive 3D Cyber Globe: BEHIND the text, 100% visible, centered */
+            /* Responsive 3D Cyber Globe: BEHIND the text, 100% visible, centered & fixed */
             #globe-container {
-                position: absolute !important;
+                position: fixed !important;
                 left: 50% !important;
                 top: 50% !important;
                 transform: translate(-50%, -50%) !important;
-                width: min(90vw, 85vh, 440px) !important;
-                height: min(90vw, 85vh, 440px) !important;
+                width: min(90vw, 85dvh, 440px) !important;
+                height: min(90vw, 85dvh, 440px) !important;
                 max-width: 440px !important;
                 max-height: 440px !important;
                 margin: 0 !important;
@@ -149,9 +187,9 @@
                 touch-action: none !important;
             }
 
-            /* Information Box About: In FRONT of the globe */
+            /* Information Box About: In FRONT of the globe & fixed */
             #box1 {
-                position: absolute !important;
+                position: fixed !important;
                 left: 50% !important;
                 top: calc(50% + 18px) !important;
                 transform: translate(-50%, -50%) !important;
@@ -193,29 +231,34 @@
             }
 
             #globe-container {
-                width: min(94vw, 80vh, 340px) !important;
-                height: min(94vw, 80vh, 340px) !important;
+                width: min(94vw, 80dvh, 340px) !important;
+                height: min(94vw, 80dvh, 340px) !important;
             }
         }
 
         @media (max-height: 600px) and (max-width: 768px) {
-            #container {
-                overflow-y: auto !important;
-                height: auto !important;
-                min-height: 100vh !important;
+            #box1 {
+                top: calc(50% + 22px) !important;
+                transform: translate(-50%, -50%) !important;
             }
 
-            #box1 {
-                top: 75px !important;
-                transform: translateX(-50%) !important;
+            .about-heading {
+                font-size: 26px !important;
+                letter-spacing: 3px !important;
+            }
+
+            .about-text-content {
+                font-size: 12.5px !important;
+                line-height: 1.32 !important;
+                gap: 4px !important;
             }
         }
     </style>
 </head>
 
-<body class="bg-black text-white font-lato overflow-x-hidden no-scrollbar">
+<body class="bg-black text-white font-lato overflow-x-hidden about-mobile-fixed no-scrollbar">
 
-    <div id="container" class="relative w-full h-screen max-[768px]:h-auto max-[768px]:min-h-screen overflow-hidden max-[768px]:overflow-y-auto bg-black no-scrollbar">
+    <div id="container" class="relative w-full h-screen overflow-hidden bg-black no-scrollbar">
 
         <!-- Navigation Menu -->
         {% include "includes/navbar.html" %}
@@ -272,8 +315,6 @@
         <div id="globe-container" data-texture="{% static 'img/world-continents-sharp.png' %}">
             <canvas id="globe-canvas" class="cursor-grab active:cursor-grabbing"></canvas>
         </div>
-
-    </div>
 
     </div>
 
