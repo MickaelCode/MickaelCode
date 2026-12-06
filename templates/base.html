@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="fr" class="dark">
+<html lang="fr" class="dark no-scrollbar">
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -51,7 +51,7 @@
     {% include "includes/person_json_ld.html" %}
     {% block structured_data %}{% endblock %}
 </head>
-<body class="bg-black text-white font-lato min-h-screen flex flex-col overflow-x-hidden {% block body_class %}{% endblock %}">
+<body class="bg-black text-white font-lato min-h-screen flex flex-col overflow-x-hidden no-scrollbar {% block body_class %}{% endblock %}">
 
     <!-- Lateral Social Media Icons -->
     <div id="follow" class="fixed top-1/2 -translate-y-1/2 right-5 sm:right-6 z-30 text-center max-[768px]:hidden flex flex-col items-center gap-3">

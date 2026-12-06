@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="fr" class="dark">
+<html lang="fr" class="dark contact-mobile-fixed no-scrollbar">
 
 <head>
     <meta charset="UTF-8">
@@ -49,9 +49,113 @@
     <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Righteous&family=Roboto:wght@700;900&display=swap" rel="stylesheet">
     <!-- Tailwind CSS (compiled bundle) -->
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+    <style>
+        @media (max-width: 1023px) {
+            html.contact-mobile-fixed,
+            html.contact-mobile-fixed body {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                height: 100dvh !important;
+                overflow: hidden !important;
+                overscroll-behavior: none !important;
+                -ms-overflow-style: none !important;
+                scrollbar-width: none !important;
+            }
+            html.contact-mobile-fixed::-webkit-scrollbar,
+            html.contact-mobile-fixed body::-webkit-scrollbar,
+            html.contact-mobile-fixed #container::-webkit-scrollbar,
+            html.contact-mobile-fixed main::-webkit-scrollbar {
+                display: none !important;
+                width: 0 !important;
+                height: 0 !important;
+                background: transparent !important;
+            }
+            html.contact-mobile-fixed #container {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                height: 100dvh !important;
+                min-height: 0 !important;
+                overflow: hidden !important;
+                overscroll-behavior: none !important;
+            }
+            html.contact-mobile-fixed main {
+                height: 100% !important;
+                justify-content: flex-start !important;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+                overscroll-behavior: none !important;
+                -ms-overflow-style: none !important;
+                scrollbar-width: none !important;
+                padding-top: 62px !important;
+                padding-bottom: 10px !important;
+            }
+            html.contact-mobile-fixed .contact-layout {
+                margin-top: auto !important;
+                margin-bottom: auto !important;
+                gap: 0.75rem !important;
+            }
+            html.contact-mobile-fixed .contact-intro h1 {
+                font-size: 24px !important;
+                margin-bottom: 2px !important;
+            }
+            html.contact-mobile-fixed .contact-intro .contact-divider {
+                margin-bottom: 6px !important;
+            }
+            html.contact-mobile-fixed .contact-intro p {
+                font-size: 12px !important;
+                line-height: 1.35 !important;
+                margin-bottom: 10px !important;
+            }
+            html.contact-mobile-fixed .contact-details-list {
+                flex-direction: row !important;
+                flex-wrap: wrap !important;
+                gap: 0.5rem 1rem !important;
+            }
+            html.contact-mobile-fixed .contact-detail-icon {
+                width: 30px !important;
+                height: 30px !important;
+            }
+            html.contact-mobile-fixed .contact-detail-icon i {
+                font-size: 13px !important;
+            }
+            html.contact-mobile-fixed #contact-form {
+                padding: 12px 14px !important;
+                border-radius: 18px !important;
+            }
+            html.contact-mobile-fixed #contact-form input[type="text"],
+            html.contact-mobile-fixed #contact-form input[type="email"] {
+                height: 36px !important;
+                padding-top: 4px !important;
+                padding-bottom: 4px !important;
+                font-size: 13px !important;
+            }
+            html.contact-mobile-fixed #contact-form textarea {
+                height: 64px !important;
+                min-height: 58px !important;
+                max-height: 90px !important;
+                padding-top: 6px !important;
+                padding-bottom: 6px !important;
+                font-size: 13px !important;
+                resize: none !important;
+            }
+            html.contact-mobile-fixed #contact-submit-btn {
+                height: 40px !important;
+                min-height: 40px !important;
+                font-size: 15px !important;
+            }
+            html.contact-mobile-fixed #mobile-nav-drawer,
+            html.contact-mobile-fixed #mobile-nav-drawer nav {
+                touch-action: pan-y !important;
+            }
+        }
+    </style>
 </head>
 
-<body class="bg-black text-white font-lato overflow-x-hidden no-scrollbar">
+<body class="bg-black text-white font-lato overflow-x-hidden contact-mobile-fixed no-scrollbar">
 
     <div id="container" class="relative w-full min-h-screen lg:h-screen lg:overflow-hidden bg-black flex flex-col no-scrollbar">
 
@@ -79,24 +183,24 @@
         {% include "includes/messages.html" %}
 
         <!-- Contact Main Content -->
-        <main class="relative w-full flex-grow flex flex-col items-center justify-center z-10 pt-[62px] pb-3 px-4 sm:px-8 lg:pl-8 lg:pr-16">
-            <section class="w-full max-w-[1240px] flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-6 lg:gap-8">
+        <main class="relative w-full flex-grow flex flex-col items-center justify-center z-10 pt-[62px] pb-3 px-4 sm:px-8 lg:pl-8 lg:pr-16 no-scrollbar">
+            <section class="contact-layout w-full max-w-[1240px] flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-6 lg:gap-8">
 
                 <!-- Left Column: Presentation & Contact Details -->
-                <div class="w-full lg:w-[45%] max-w-[480px]">
+                <div class="contact-intro w-full lg:w-[45%] max-w-[480px]">
                     <h1 class="font-righteous text-[26px] lg:text-[40px] text-white mb-0.5 leading-tight">
                         <span class="sr-only">Contactez un développeur web freelance à Marseille : </span>Contactez<span class="text-cyan">-moi</span>
                     </h1>
-                    <div class="w-[36px] h-[2px] bg-gradient-to-r from-cyan to-tomato mb-2.5"></div>
+                    <div class="contact-divider w-[36px] h-[2px] bg-gradient-to-r from-cyan to-tomato mb-2.5"></div>
                     <p class="font-lato text-[13px] lg:text-[15px] text-[#a0a0a0] leading-relaxed mb-4">
                         Vous avez un projet en tête ? Une question ? N'hésitez pas à me contacter, je vous répondrai dans les plus brefs délais.
                     </p>
 
                     <!-- Contact Details List -->
-                    <div class="flex flex-col gap-2.5 sm:gap-3">
+                    <div class="contact-details-list flex flex-col gap-2.5 sm:gap-3">
                         <!-- Email -->
                         <div class="flex items-center gap-3 group">
-                            <div class="w-[38px] h-[38px] flex items-center justify-center border border-cyan/20 rounded-full bg-cyan/5 shrink-0 transition-all duration-300 group-hover:bg-cyan/10 group-hover:border-cyan">
+                            <div class="contact-detail-icon w-[38px] h-[38px] flex items-center justify-center border border-cyan/20 rounded-full bg-cyan/5 shrink-0 transition-all duration-300 group-hover:bg-cyan/10 group-hover:border-cyan">
                                 <i class="fa-solid fa-envelope text-[16px] text-cyan" aria-hidden="true"></i>
                             </div>
                             <div>
@@ -107,7 +211,7 @@
 
                         <!-- Localisation -->
                         <div class="flex items-center gap-3 group">
-                            <div class="w-[38px] h-[38px] flex items-center justify-center border border-cyan/20 rounded-full bg-cyan/5 shrink-0 transition-all duration-300 group-hover:bg-cyan/10 group-hover:border-cyan">
+                            <div class="contact-detail-icon w-[38px] h-[38px] flex items-center justify-center border border-cyan/20 rounded-full bg-cyan/5 shrink-0 transition-all duration-300 group-hover:bg-cyan/10 group-hover:border-cyan">
                                 <i class="fa-solid fa-location-dot text-[16px] text-cyan" aria-hidden="true"></i>
                             </div>
                             <div>
@@ -118,7 +222,7 @@
 
                         <!-- Disponibilité -->
                         <div class="hidden sm:flex items-center gap-3 group">
-                            <div class="w-[38px] h-[38px] flex items-center justify-center border border-cyan/20 rounded-full bg-cyan/5 shrink-0 transition-all duration-300 group-hover:bg-cyan/10 group-hover:border-cyan">
+                            <div class="contact-detail-icon w-[38px] h-[38px] flex items-center justify-center border border-cyan/20 rounded-full bg-cyan/5 shrink-0 transition-all duration-300 group-hover:bg-cyan/10 group-hover:border-cyan">
                                 <i class="fa-solid fa-clock text-[16px] text-cyan" aria-hidden="true"></i>
                             </div>
                             <div>
