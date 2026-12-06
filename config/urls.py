@@ -3,10 +3,10 @@ URL configuration for MickaelCode platform.
 """
 
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve
 from core.sitemaps import StaticViewSitemap, BlogPostSitemap, CourseSitemap, ProjectSitemap
 from marketing.views import starter_kit_nextjs_view
 
@@ -37,9 +37,12 @@ urlpatterns = [
     path("marketing/", include("marketing.urls")),
 ]
 
-# Media uploads serving in development
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+# Serve uploaded media files when using local or Railway Volume storage (not Cloudflare R2).
+# Private lead magnet archives live outside MEDIA_ROOT and remain inaccessible here.
+if not getattr(settings, "USE_R2", False):
+    urlpatterns += [
+        re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+    ]
 
 # Custom Error Views
 handler404 = "core.views.custom_404_view"
