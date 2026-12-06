@@ -1,6 +1,18 @@
+import csv
 from django.contrib import admin
+from django.http import HttpResponse
 from unfold.admin import ModelAdmin
-from .models import NewsletterSubscriber
+from .models import LeadMagnetDownloadToken, LeadMagnetLead, NewsletterSubscriber
+
+
+def _csv_safe(value):
+    """
+    Neutralizes spreadsheet formula injection (=, +, -, @, tab, CR) on CSV export.
+    """
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
 
 
 @admin.register(NewsletterSubscriber)
@@ -40,3 +52,94 @@ class NewsletterSubscriberAdmin(ModelAdmin):
         queryset.update(status="unsubscribed")
         self.message_user(request, "Les abonnés sélectionnés ont été désinscrits.")
     mark_unsubscribed.short_description = "Désinscrire les abonnés sélectionnés"
+
+
+@admin.register(LeadMagnetLead)
+class LeadMagnetLeadAdmin(ModelAdmin):
+    list_display = [
+        "email",
+        "lead_magnet",
+        "source",
+        "marketing_consent",
+        "marketing_consent_at",
+        "download_count",
+        "downloaded_at",
+        "created_at",
+    ]
+    list_filter = [
+        "lead_magnet",
+        "marketing_consent",
+        "source",
+        "created_at",
+        "downloaded_at",
+    ]
+    search_fields = ["email", "source", "lead_magnet"]
+    date_hierarchy = "created_at"
+    readonly_fields = [
+        "marketing_consent_at",
+        "marketing_consent_ip",
+        "marketing_consent_text",
+        "downloaded_at",
+        "download_count",
+        "created_at",
+        "updated_at",
+    ]
+    actions = ["export_as_csv", "revoke_marketing_consent"]
+
+    @admin.action(description="Exporter les prospects sélectionnés en CSV")
+    def export_as_csv(self, request, queryset):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="prospects-lead-magnets.csv"'
+        response["X-Content-Type-Options"] = "nosniff"
+        # UTF-8 BOM for seamless Excel compatibility
+        response.write("\ufeff")
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Email",
+            "Lead Magnet",
+            "Source",
+            "Consentement Marketing",
+            "Date Consentement",
+            "Nombre Téléchargements",
+            "Dernier Téléchargement",
+            "Date Création",
+        ])
+
+        for lead in queryset.iterator():
+            writer.writerow([
+                _csv_safe(lead.email),
+                _csv_safe(lead.lead_magnet),
+                _csv_safe(lead.source),
+                "Oui" if lead.marketing_consent else "Non",
+                lead.marketing_consent_at.isoformat() if lead.marketing_consent_at else "",
+                lead.download_count,
+                lead.downloaded_at.isoformat() if lead.downloaded_at else "",
+                lead.created_at.isoformat() if lead.created_at else "",
+            ])
+        return response
+
+    @admin.action(description="Révoquer le consentement marketing (RGPD)")
+    def revoke_marketing_consent(self, request, queryset):
+        updated = queryset.filter(marketing_consent=True).update(marketing_consent=False)
+        self.message_user(request, f"Consentement marketing révoqué pour {updated} prospect(s).")
+
+
+@admin.register(LeadMagnetDownloadToken)
+class LeadMagnetDownloadTokenAdmin(ModelAdmin):
+    list_display = [
+        "id",
+        "lead",
+        "use_count",
+        "max_uses",
+        "expires_at",
+        "last_used_at",
+        "created_at",
+    ]
+    list_filter = ["created_at", "expires_at"]
+    search_fields = ["lead__email", "lead__lead_magnet"]
+    readonly_fields = ["lead", "token_hash", "expires_at", "max_uses", "use_count", "created_at", "last_used_at"]
+
+    def has_add_permission(self, request):
+        return False
+

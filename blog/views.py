@@ -2,7 +2,12 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
 from django.http import Http404
+from marketing.forms import LeadMagnetCaptureForm
+from marketing.lead_magnets import is_archive_available
 from .models import Category, Post, Tag
+
+LEAD_MAGNET_PLACEHOLDER_P = "<p>[EMPLACEMENT DU FORMULAIRE DE TÉLÉCHARGEMENT]</p>"
+LEAD_MAGNET_PLACEHOLDER_RAW = "[EMPLACEMENT DU FORMULAIRE DE TÉLÉCHARGEMENT]"
 
 
 def post_list_view(request):
@@ -75,9 +80,39 @@ def post_detail_view(request, slug):
 
     rendered_content = post.render_markdown()
 
+    # Support embedding the interactive lead magnet form cleanly without weakening Bleach sanitization
+    has_lead_magnet_form = False
+    content_before_lead_magnet = rendered_content
+    content_after_lead_magnet = ""
+    lead_magnet_form = None
+    lead_magnet_archive_available = False
+
+    if LEAD_MAGNET_PLACEHOLDER_P in rendered_content:
+        content_before_lead_magnet, content_after_lead_magnet = rendered_content.split(
+            LEAD_MAGNET_PLACEHOLDER_P, 1
+        )
+        has_lead_magnet_form = True
+    elif LEAD_MAGNET_PLACEHOLDER_RAW in rendered_content:
+        content_before_lead_magnet, content_after_lead_magnet = rendered_content.split(
+            LEAD_MAGNET_PLACEHOLDER_RAW, 1
+        )
+        has_lead_magnet_form = True
+
+    if has_lead_magnet_form:
+        lead_magnet_form = LeadMagnetCaptureForm(initial={
+            "lead_magnet": "nextjs-studio-starter",
+            "source": "blog_template_nextjs",
+        })
+        lead_magnet_archive_available = is_archive_available("nextjs-studio-starter")
+
     context = {
         "post": post,
         "rendered_content": rendered_content,
+        "has_lead_magnet_form": has_lead_magnet_form,
+        "content_before_lead_magnet": content_before_lead_magnet,
+        "content_after_lead_magnet": content_after_lead_magnet,
+        "lead_magnet_form": lead_magnet_form,
+        "lead_magnet_archive_available": lead_magnet_archive_available,
         "prev_post": prev_post,
         "next_post": next_post,
         "related_posts": related_posts,

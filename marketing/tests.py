@@ -1,9 +1,33 @@
-from django.test import TestCase
+import io
+import smtplib
+import tempfile
+import zipfile
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import TestCase, override_settings
 from django.urls import reverse
-from marketing.models import NewsletterSubscriber
+from django.utils import timezone
+
+from blog.models import Post
+from marketing.models import LeadMagnetDownloadToken, LeadMagnetLead, NewsletterSubscriber
+
+User = get_user_model()
 
 
 class MarketingTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
     def test_subscribe_success_with_consent(self):
         url = reverse("marketing:subscribe")
         response = self.client.post(url, {
@@ -52,3 +76,376 @@ class MarketingTests(TestCase):
 
         subscriber.refresh_from_db()
         self.assertEqual(subscriber.status, "unsubscribed")
+
+
+class LeadMagnetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self._tmp_dir = tempfile.TemporaryDirectory()
+        self.private_dir = Path(self._tmp_dir.name)
+        self.archive_path = self.private_dir / "nextjs-studio-starter.zip"
+        with zipfile.ZipFile(self.archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("nextjs-studio-starter/package.json", '{"name": "nextjs-studio-starter"}')
+            zf.writestr("nextjs-studio-starter/README.md", "# Next.js Studio Starter\n")
+
+        self._override = override_settings(
+            PRIVATE_LEAD_MAGNETS_DIR=self.private_dir,
+            LEAD_MAGNET_USE_R2=False,
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        )
+        self._override.enable()
+
+    def tearDown(self):
+        self._override.disable()
+        self._tmp_dir.cleanup()
+        cache.clear()
+        super().tearDown()
+
+    # 1. Affichage du formulaire
+    def test_starter_kit_landing_page_displays_form_and_gdpr_notice(self):
+        url = reverse("starter_kit_nextjs")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="lead-magnet-capture-form"')
+        self.assertContains(response, "Télécharger gratuitement le Starter Kit")
+        self.assertContains(response, "politique de confidentialité")
+        # Checkbox must NOT be checked by default
+        self.assertNotContains(response, 'id="lead-magnet-marketing-consent" checked')
+
+    # 2. Rejet d'une adresse email invalide + honeypot
+    def test_invalid_email_is_rejected(self):
+        url = reverse("marketing:lead_magnet_request")
+        response = self.client.post(url, {
+            "email": "not-an-email",
+            "lead_magnet": "nextjs-studio-starter",
+            "source": "blog_template_nextjs",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(LeadMagnetLead.objects.count(), 0)
+
+        ajax_resp = self.client.post(
+            url,
+            {"email": "bad@", "lead_magnet": "nextjs-studio-starter"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(ajax_resp.status_code, 400)
+        self.assertFalse(ajax_resp.json()["ok"])
+
+    def test_honeypot_blocks_bots(self):
+        url = reverse("marketing:lead_magnet_request")
+        response = self.client.post(url, {
+            "email": "bot@example.com",
+            "website_url": "http://spam.example.com",
+            "lead_magnet": "nextjs-studio-starter",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(LeadMagnetLead.objects.count(), 0)
+
+    # 3 & 6. Enregistrement nouveau prospect SANS consentement implicite
+    def test_new_lead_created_without_implicit_marketing_consent(self):
+        url = reverse("marketing:lead_magnet_request")
+        response = self.client.post(
+            url,
+            {
+                "email": "  Jean.Dupont@Example.COM  ",
+                "lead_magnet": "nextjs-studio-starter",
+                "source": "blog_template_nextjs",
+                # marketing_consent intentionally omitted
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["email_sent"])
+        self.assertTrue(data["archive_available"])
+        self.assertIn("/marketing/lead-magnet/download/", data["download_url"])
+
+        lead = LeadMagnetLead.objects.get(email="jean.dupont@example.com")
+        self.assertEqual(lead.lead_magnet, "nextjs-studio-starter")
+        self.assertEqual(lead.source, "blog_template_nextjs")
+        self.assertFalse(lead.marketing_consent)
+        self.assertIsNone(lead.marketing_consent_at)
+        self.assertEqual(lead.marketing_consent_text, "")
+        # Must NOT auto-subscribe to marketing newsletter
+        self.assertFalse(NewsletterSubscriber.objects.filter(email="jean.dupont@example.com").exists())
+        # Transactional email with download link was sent
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(data["download_url"], mail.outbox[0].body)
+
+    # 4 & 5. Consentement marketing explicite + non-duplication + non-écrasement du consentement
+    def test_marketing_consent_persisted_and_never_downgraded_on_repeat_request(self):
+        url = reverse("marketing:lead_magnet_request")
+        resp1 = self.client.post(
+            url,
+            {
+                "email": "optin@example.com",
+                "marketing_consent": "on",
+                "lead_magnet": "nextjs-studio-starter",
+                "source": "blog_template_nextjs",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp1.status_code, 200)
+        lead = LeadMagnetLead.objects.get(email="optin@example.com")
+        self.assertTrue(lead.marketing_consent)
+        self.assertIsNotNone(lead.marketing_consent_at)
+        self.assertNotEqual(lead.marketing_consent_text, "")
+        self.assertTrue(NewsletterSubscriber.objects.filter(email="optin@example.com", status="subscribed").exists())
+
+        # Second submission WITHOUT checking marketing_consent:
+        # Must NOT create a duplicate row AND must NOT overwrite marketing_consent=True to False
+        resp2 = self.client.post(
+            url,
+            {
+                "email": "OPTIN@example.com",
+                "lead_magnet": "nextjs-studio-starter",
+                "source": "landing_starter_kit_nextjs",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp2.status_code, 200)
+        self.assertTrue(resp2.json()["already_registered"])
+        self.assertEqual(LeadMagnetLead.objects.filter(email="optin@example.com").count(), 1)
+
+        lead.refresh_from_db()
+        self.assertTrue(lead.marketing_consent)
+        self.assertIsNotNone(lead.marketing_consent_at)
+
+    # 7. Téléchargement sécurisé de la bonne archive + suivi + expiration/limite d'utilisations
+    def test_download_valid_archive_and_enforce_token_limits(self):
+        url = reverse("marketing:lead_magnet_request")
+        resp = self.client.post(
+            url,
+            {"email": "downloader@example.com", "lead_magnet": "nextjs-studio-starter"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        download_url = resp.json()["download_url"]
+
+        dl = self.client.get(download_url)
+        self.assertEqual(dl.status_code, 200)
+        self.assertEqual(dl["Content-Type"], "application/zip")
+        self.assertIn('filename="nextjs-studio-starter.zip"', dl["Content-Disposition"])
+        self.assertIn("noindex", dl["X-Robots-Tag"])
+        self.assertIn("no-store", dl["Cache-Control"])
+
+        body = b"".join(dl.streaming_content)
+        with zipfile.ZipFile(io.BytesIO(body), "r") as zf:
+            self.assertIn("nextjs-studio-starter/package.json", zf.namelist())
+
+        lead = LeadMagnetLead.objects.get(email="downloader@example.com")
+        self.assertEqual(lead.download_count, 1)
+        self.assertIsNotNone(lead.downloaded_at)
+
+        # Exhaust remaining 2 uses (default max_uses=3), then 4th attempt returns 410 Gone
+        for _ in range(2):
+            r = self.client.get(download_url)
+            self.assertEqual(r.status_code, 200)
+            b"".join(r.streaming_content)
+
+        exhausted = self.client.get(download_url)
+        self.assertEqual(exhausted.status_code, 410)
+
+        # Expired token also returns 410 Gone
+        raw_expired, expired_obj = LeadMagnetDownloadToken.create_for_lead(lead, ttl_hours=1, max_uses=3)
+        LeadMagnetDownloadToken.objects.filter(pk=expired_obj.pk).update(
+            expires_at=timezone.now() - timedelta(minutes=5)
+        )
+        exp_resp = self.client.get(reverse("marketing:lead_magnet_download", kwargs={"token": raw_expired}))
+        self.assertEqual(exp_resp.status_code, 410)
+
+    def test_missing_archive_returns_503_without_leaking_paths(self):
+        self.archive_path.unlink()
+        url = reverse("marketing:lead_magnet_request")
+        resp = self.client.post(
+            url,
+            {"email": "nozip@example.com", "lead_magnet": "nextjs-studio-starter"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertFalse(resp.json()["archive_available"])
+        dl = self.client.get(resp.json()["download_url"])
+        self.assertEqual(dl.status_code, 503)
+        self.assertNotIn(str(self.private_dir), dl.content.decode("utf-8"))
+
+    # 8. Refus des chemins arbitraires / traversée de répertoires
+    def test_arbitrary_paths_and_unknown_magnets_are_rejected(self):
+        req_url = reverse("marketing:lead_magnet_request")
+        bad_slug_resp = self.client.post(req_url, {
+            "email": "attacker@example.com",
+            "lead_magnet": "../../.env",
+        })
+        self.assertEqual(bad_slug_resp.status_code, 400)
+        self.assertEqual(LeadMagnetLead.objects.count(), 0)
+
+        # Direct path traversal attempts on download endpoint
+        for bad_path in [
+            "/marketing/lead-magnet/download/../../.env/",
+            "/marketing/lead-magnet/download/..%2F..%2Fconfig%2Fsettings.py/",
+            "/marketing/lead-magnet/download/nonexistent-token-1234567890/",
+        ]:
+            resp = self.client.get(bad_path)
+            self.assertEqual(resp.status_code, 404)
+
+    # 9. Absence d'accès public direct au fichier privé
+    def test_private_archive_is_not_publicly_accessible(self):
+        for public_path in [
+            "/static/nextjs-studio-starter.zip",
+            "/media/nextjs-studio-starter.zip",
+            "/private_storage/lead_magnets/nextjs-studio-starter.zip",
+        ]:
+            resp = self.client.get(public_path)
+            self.assertEqual(resp.status_code, 404)
+
+    # 10. Limitation des requêtes abusives (Rate limiting -> 429)
+    def test_lead_magnet_request_rate_limiting_triggers_429(self):
+        url = reverse("marketing:lead_magnet_request")
+        for i in range(10):
+            r = self.client.post(
+                url,
+                {"email": f"user{i}@example.com", "lead_magnet": "nextjs-studio-starter"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(r.status_code, 200)
+
+        r11 = self.client.post(
+            url,
+            {"email": "user11@example.com", "lead_magnet": "nextjs-studio-starter"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(r11.status_code, 429)
+        self.assertFalse(r11.json()["ok"])
+
+    # 11. Comportement en cas d'erreur d'envoi d'email (ne bloque pas le téléchargement, ne simule pas un succès email)
+    def test_smtp_failure_still_allows_download_and_reports_email_not_sent(self):
+        url = reverse("marketing:lead_magnet_request")
+        with patch("django.core.mail.EmailMessage.send", side_effect=smtplib.SMTPException("SMTP blocked")):
+            resp = self.client.post(
+                url,
+                {"email": "smtpfail@example.com", "lead_magnet": "nextjs-studio-starter"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertFalse(data["email_sent"])
+        self.assertIn("temporairement indisponible", data["message"])
+
+        # Download must still work immediately
+        dl = self.client.get(data["download_url"])
+        self.assertEqual(dl.status_code, 200)
+        b"".join(dl.streaming_content)
+
+    # Progressive non-JS HTML POST -> PRG confirmation page (no PII in URL/page, noindex)
+    def test_standard_html_post_redirects_to_noindex_confirmation_without_pii(self):
+        url = reverse("marketing:lead_magnet_request")
+        resp = self.client.post(url, {
+            "email": "nojs@example.com",
+            "lead_magnet": "nextjs-studio-starter",
+            "source": "landing_starter_kit_nextjs",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, reverse("marketing:lead_magnet_confirmation"))
+        self.assertNotIn("nojs@example.com", resp.url)
+
+        confirm = self.client.get(resp.url)
+        self.assertEqual(confirm.status_code, 200)
+        self.assertIn("noindex", confirm["X-Robots-Tag"])
+        self.assertNotContains(confirm, "nojs@example.com")
+        self.assertContains(confirm, "Créer et mettre en ligne son site professionnel avec l'IA et Next.js")
+
+    # 12. Intégration de l'article de blog en brouillon et de son formulaire embarqué
+    def test_blog_draft_article_command_and_embedded_form(self):
+        staff = User.objects.create_user(
+            username="MickaelCode",
+            email="admin@mickaelcode.com",
+            password="StrongPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+        call_command("create_nextjs_starter_article")
+
+        post = Post.objects.get(slug="template-nextjs-gratuit")
+        self.assertEqual(post.status, "draft")
+        self.assertEqual(post.category.name, "Développement web")
+        self.assertTrue(post.tags.filter(name="Next.js").exists())
+
+        detail_url = post.get_absolute_url()
+        # Anonymous users cannot view draft
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+
+        # Staff preview shows rendered Markdown + embedded form (no raw placeholder)
+        self.client.force_login(staff)
+        staff_resp = self.client.get(detail_url)
+        self.assertEqual(staff_resp.status_code, 200)
+        self.assertContains(staff_resp, 'id="lead-magnet-capture-form"')
+        self.assertNotContains(staff_resp, "[EMPLACEMENT DU FORMULAIRE DE TÉLÉCHARGEMENT]")
+        self.assertContains(staff_resp, "Télécharger gratuitement le Starter Kit")
+
+    # 13. Admin permissions & CSV export
+    def test_admin_lead_magnet_csv_export_protected_and_safe(self):
+        LeadMagnetLead.objects.create(
+            email="csvlead@example.com",
+            lead_magnet="nextjs-studio-starter",
+            source="=HYPERLINK(\"http://evil\")",
+            marketing_consent=True,
+            marketing_consent_at=timezone.now(),
+        )
+        changelist_url = reverse("admin:marketing_leadmagnetlead_changelist")
+        # Anonymous redirected to admin login
+        self.assertEqual(self.client.get(changelist_url).status_code, 302)
+
+        staff = User.objects.create_user(
+            username="admin_csv",
+            email="admin_csv@example.com",
+            password="StrongPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(staff)
+        resp = self.client.post(changelist_url, {
+            "action": "export_as_csv",
+            "_selected_action": [str(LeadMagnetLead.objects.first().pk)],
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/csv", resp["Content-Type"])
+        csv_text = resp.content.decode("utf-8-sig")
+        self.assertIn("csvlead@example.com", csv_text)
+        # Formula injection neutralized with leading apostrophe
+        self.assertIn("'=HYPERLINK", csv_text)
+
+    # 14. Archive packaging command excludes dangerous files
+    def test_build_lead_magnet_zip_excludes_secrets_and_node_modules(self):
+        with tempfile.TemporaryDirectory() as src_tmp:
+            src = Path(src_tmp) / "nextjs-studio-starter"
+            (src / "node_modules" / "pkg").mkdir(parents=True)
+            (src / ".git").mkdir(parents=True)
+            (src / "src").mkdir(parents=True)
+            (src / "package.json").write_text('{"name":"nextjs-studio-starter"}', encoding="utf-8")
+            (src / "README.md").write_text("# Starter\n", encoding="utf-8")
+            (src / "LICENSE").write_text("MIT\n", encoding="utf-8")
+            (src / "src" / "page.tsx").write_text("export default function Page() { return null; }\n", encoding="utf-8")
+            (src / ".env").write_text("SECRET_KEY=topsecret\n", encoding="utf-8")
+            (src / ".env.local").write_text("API_KEY=secret\n", encoding="utf-8")
+            (src / "private.key").write_text("PRIVATE KEY\n", encoding="utf-8")
+            (src / "node_modules" / "pkg" / "index.js").write_text("module.exports = {};\n", encoding="utf-8")
+            (src / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+
+            self.archive_path.unlink()
+            call_command("build_lead_magnet_zip", str(src))
+
+            self.assertTrue(self.archive_path.is_file())
+            with zipfile.ZipFile(self.archive_path, "r") as zf:
+                self.assertIsNone(zf.testzip())
+                names = set(zf.namelist())
+                self.assertIn("nextjs-studio-starter/package.json", names)
+                self.assertIn("nextjs-studio-starter/README.md", names)
+                self.assertIn("nextjs-studio-starter/src/page.tsx", names)
+                for forbidden in [
+                    "nextjs-studio-starter/.env",
+                    "nextjs-studio-starter/.env.local",
+                    "nextjs-studio-starter/private.key",
+                    "nextjs-studio-starter/node_modules/pkg/index.js",
+                    "nextjs-studio-starter/.git/config",
+                ]:
+                    self.assertNotIn(forbidden, names)
+

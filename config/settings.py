@@ -161,6 +161,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Private Lead Magnet Storage (NEVER served via static/ or public media/)
+PRIVATE_LEAD_MAGNETS_DIR = Path(
+    config("PRIVATE_LEAD_MAGNETS_DIR", default=str(BASE_DIR / "private_storage" / "lead_magnets"))
+)
+LEAD_MAGNET_USE_R2 = config("LEAD_MAGNET_USE_R2", default=False, cast=bool)
+LEAD_MAGNET_R2_BUCKET_NAME = config("LEAD_MAGNET_R2_BUCKET_NAME", default="")
+LEAD_MAGNET_TOKEN_TTL_HOURS = config("LEAD_MAGNET_TOKEN_TTL_HOURS", default=24, cast=int)
+LEAD_MAGNET_TOKEN_MAX_USES = config("LEAD_MAGNET_TOKEN_MAX_USES", default=3, cast=int)
+LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS = config("LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", default=120, cast=int)
+
 # Cloudflare R2 / S3-Compatible Persistent Storage Configuration
 USE_R2 = config("USE_R2", default=False, cast=bool)
 R2_ACCESS_KEY_ID = config("R2_ACCESS_KEY_ID", default="")
@@ -358,6 +368,11 @@ UNFOLD = {
                         "title": "Abonnés Newsletter",
                         "icon": "mail",
                         "link": "/admin/marketing/newslettersubscriber/",
+                    },
+                    {
+                        "title": "Prospects Lead Magnet",
+                        "icon": "download",
+                        "link": "/admin/marketing/leadmagnetlead/",
                     },
                     {
                         "title": "Messages de Contact",

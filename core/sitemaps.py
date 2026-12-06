@@ -17,6 +17,7 @@ class StaticViewSitemap(Sitemap):
             "core:skills",
             "core:contact",
             "blog:post_list",
+            "starter_kit_nextjs",
             "courses:course_list",
             "core:legal_mentions",
             "core:cgu_cgv",

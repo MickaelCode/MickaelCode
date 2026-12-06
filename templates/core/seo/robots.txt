@@ -4,5 +4,6 @@ Disallow: /admin/
 Disallow: /dashboard/
 Disallow: /accounts/
 Disallow: /billing/
+Disallow: /marketing/lead-magnet/
 
 Sitemap: https://mickaelcode.com/sitemap.xml

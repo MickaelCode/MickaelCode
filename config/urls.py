@@ -8,6 +8,7 @@ from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
 from core.sitemaps import StaticViewSitemap, BlogPostSitemap, CourseSitemap, ProjectSitemap
+from marketing.views import starter_kit_nextjs_view
 
 sitemaps = {
     "static": StaticViewSitemap,
@@ -22,6 +23,9 @@ urlpatterns = [
 
     # XML Sitemap
     path("sitemap.xml", sitemap, {"sitemaps": sitemaps}, name="django.contrib.sitemaps.views.sitemap"),
+
+    # Dedicated Lead Magnet Landing Page
+    path("starter-kit-nextjs/", starter_kit_nextjs_view, name="starter_kit_nextjs"),
 
     # Applications
     path("", include("core.urls")),

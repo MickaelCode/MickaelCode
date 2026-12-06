@@ -1,0 +1,239 @@
+{% comment %}
+Reusable accessible GDPR-compliant Lead Magnet capture form.
+Supports progressive enhancement (standard POST + AJAX instant confirmation & download).
+{% endcomment %}
+<section id="starter-kit-form"
+         class="my-8 p-6 sm:p-8 rounded-2xl border border-cyan/30 bg-gradient-to-br from-neutral-900/95 via-black/95 to-neutral-900/90 backdrop-blur-md shadow-[0_12px_40px_rgba(0,255,255,0.08)]"
+         aria-labelledby="lead-magnet-heading">
+
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-righteous uppercase tracking-wider bg-cyan/15 text-cyan border border-cyan/40">
+            <i class="fa fa-download" aria-hidden="true"></i> Ressource gratuite
+        </span>
+        <span class="text-xs text-neutral-400 font-lato">Archive source : <code class="text-cyan/90">nextjs-studio-starter.zip</code></span>
+    </div>
+
+    <h3 id="lead-magnet-heading" class="text-2xl sm:text-3xl font-righteous text-white leading-tight mb-2">
+        Télécharger gratuitement le Starter Kit Next.js
+    </h3>
+    <p class="text-sm sm:text-base text-neutral-300 leading-relaxed mb-6">
+        Renseigne ton adresse e-mail pour accéder immédiatement au téléchargement du projet source <code class="text-cyan">nextjs-studio-starter</code>.
+    </p>
+
+    {% if not archive_available %}
+    <div class="mb-5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-xs sm:text-sm leading-relaxed" role="note">
+        <i class="fa fa-info-circle mr-1.5" aria-hidden="true"></i>
+        L'archive ZIP est en cours de vérification finale avant mise en ligne. Tu peux déjà t'inscrire pour préparer ton accès.
+    </div>
+    {% endif %}
+
+    <!-- Error feedback region -->
+    <div id="lead-magnet-error"
+         class="{% if not form.errors %}hidden {% endif %}mb-4 p-3.5 rounded-xl bg-tomato/15 border border-tomato text-tomato text-sm"
+         role="alert"
+         aria-live="assertive">
+        {% if form.errors %}
+            {% for field_errors in form.errors.values %}
+                {% for err in field_errors %}
+                    <p>{{ err }}</p>
+                {% endfor %}
+            {% endfor %}
+        {% endif %}
+    </div>
+
+    <!-- Capture Form -->
+    <form method="post"
+          action="{% url 'marketing:lead_magnet_request' %}"
+          id="lead-magnet-capture-form"
+          class="space-y-4"
+          novalidate>
+        {% csrf_token %}
+
+        <input type="hidden" name="lead_magnet" value="{{ lead_magnet_slug|default:'nextjs-studio-starter' }}">
+        <input type="hidden" name="source" value="{{ lead_magnet_source|default:'blog_template_nextjs' }}">
+
+        <!-- Anti-bot honeypot field (invisible to human users & screen readers) -->
+        <div class="sr-only" aria-hidden="true">
+            <label for="lead-magnet-website-url">Site web</label>
+            <input type="text" id="lead-magnet-website-url" name="website_url" tabindex="-1" autocomplete="off" value="">
+        </div>
+
+        <div>
+            <label for="lead-magnet-email" class="block text-xs font-righteous uppercase tracking-wider text-neutral-300 mb-1.5">
+                Adresse e-mail <span class="text-tomato" aria-hidden="true">*</span>
+            </label>
+            <input type="email"
+                   id="lead-magnet-email"
+                   name="email"
+                   value="{{ form.email.value|default:'' }}"
+                   required
+                   aria-required="true"
+                   autocomplete="email"
+                   inputmode="email"
+                   maxlength="254"
+                   placeholder="ton.email@exemple.fr"
+                   class="w-full bg-[#121212] border border-neutral-700 focus:border-cyan focus:ring-2 focus:ring-cyan/40 focus:bg-[#181818] rounded-lg px-4 py-3 text-white text-sm placeholder-neutral-500 outline-none transition-all">
+        </div>
+
+        <!-- Optional, distinct, unchecked-by-default GDPR marketing consent -->
+        <div class="flex items-start gap-3 p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
+            <input type="checkbox"
+                   id="lead-magnet-marketing-consent"
+                   name="marketing_consent"
+                   value="on"
+                   class="mt-0.5 h-4 w-4 rounded border-neutral-600 bg-[#121212] text-cyan focus:ring-2 focus:ring-cyan focus:ring-offset-0 cursor-pointer shrink-0">
+            <label for="lead-magnet-marketing-consent" class="text-xs sm:text-sm text-neutral-300 leading-relaxed cursor-pointer select-none">
+                <strong class="text-white font-semibold">(Facultatif)</strong> J'accepte de recevoir par e-mail des conseils pratiques, des ressources pédagogiques et des informations sur les prochaines formations de MickaelCode. Je peux me désinscrire à tout moment.
+            </label>
+        </div>
+
+        <button type="submit"
+                id="lead-magnet-submit-btn"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full font-righteous text-sm tracking-wide text-black bg-cyan border-2 border-cyan hover:bg-tomato hover:border-tomato hover:text-white transition-all duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-black">
+            <i class="fa fa-download" aria-hidden="true" id="lead-magnet-btn-icon"></i>
+            <span id="lead-magnet-btn-label">Télécharger gratuitement le Starter Kit</span>
+        </button>
+
+        <!-- Concise GDPR Notice -->
+        <p class="text-[11px] sm:text-xs text-neutral-400 leading-relaxed pt-1">
+            Ton adresse e-mail est collectée uniquement pour te transmettre le lien de téléchargement du Starter Kit.
+            L'acceptation des communications commerciales est strictement facultative et n'est pas nécessaire pour télécharger le fichier.
+            Pour en savoir plus sur tes droits (accès, rectification, suppression), consulte la
+            <a href="{% url 'core:privacy_policy' %}" class="text-cyan hover:text-tomato underline transition-colors">politique de confidentialité</a>.
+        </p>
+    </form>
+
+    <!-- Inline Success & Download Panel (shown dynamically on AJAX success) -->
+    <div id="lead-magnet-success"
+         class="hidden space-y-5"
+         role="status"
+         aria-live="polite">
+        <div class="p-4 rounded-xl bg-cyan/10 border border-cyan/40 text-white">
+            <div class="flex items-start gap-3">
+                <i class="fa fa-check-circle text-cyan text-xl mt-0.5 shrink-0" aria-hidden="true"></i>
+                <div>
+                    <h4 class="font-righteous text-base sm:text-lg text-cyan mb-1">Accès au Starter Kit débloqué</h4>
+                    <p id="lead-magnet-success-msg" class="text-sm text-neutral-200 leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <a id="lead-magnet-download-link"
+               href="#"
+               class="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full font-righteous text-sm tracking-wide text-black bg-cyan border-2 border-cyan hover:bg-tomato hover:border-tomato hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
+                <i class="fa fa-file-archive-o" aria-hidden="true"></i>
+                <span>Télécharger nextjs-studio-starter.zip</span>
+            </a>
+        </div>
+
+        <!-- Distinct Post-Download Upcoming Course Teaser -->
+        <div class="p-5 rounded-xl bg-white/[0.03] border border-white/10">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-righteous uppercase tracking-wider bg-tomato/20 text-tomato border border-tomato/40 mb-2">
+                Prochaine formation — En préparation
+            </span>
+            <h4 class="font-righteous text-lg text-white mb-1.5">
+                Créer et mettre en ligne son site professionnel avec l'IA et Next.js
+            </h4>
+            <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
+                Cette formation distincte (actuellement en préparation) t'accompagnera étape par étape pour passer d'un template local à un site fiable en production : structuration du code, débogage, configuration des variables d'environnement, nom de domaine et déploiement.
+            </p>
+        </div>
+    </div>
+</section>
+
+<script>
+(function () {
+    const form = document.getElementById('lead-magnet-capture-form');
+    if (!form || form.dataset.bound === '1') return;
+    form.dataset.bound = '1';
+
+    const emailInput = document.getElementById('lead-magnet-email');
+    const submitBtn = document.getElementById('lead-magnet-submit-btn');
+    const btnIcon = document.getElementById('lead-magnet-btn-icon');
+    const btnLabel = document.getElementById('lead-magnet-btn-label');
+    const errorBox = document.getElementById('lead-magnet-error');
+    const successBox = document.getElementById('lead-magnet-success');
+    const successMsg = document.getElementById('lead-magnet-success-msg');
+    const downloadLink = document.getElementById('lead-magnet-download-link');
+
+    let isSubmitting = false;
+
+    function showError(msg) {
+        errorBox.textContent = msg;
+        errorBox.classList.remove('hidden');
+        emailInput.focus();
+    }
+
+    function clearError() {
+        errorBox.textContent = '';
+        errorBox.classList.add('hidden');
+    }
+
+    function setLoading(loading) {
+        isSubmitting = loading;
+        submitBtn.disabled = loading;
+        if (loading) {
+            btnIcon.className = 'fa fa-spinner fa-spin';
+            btnLabel.textContent = 'Préparation du téléchargement...';
+        } else {
+            btnIcon.className = 'fa fa-download';
+            btnLabel.textContent = 'Télécharger gratuitement le Starter Kit';
+        }
+    }
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        if (isSubmitting) return;
+        clearError();
+
+        const rawEmail = (emailInput.value || '').trim();
+        if (!rawEmail) {
+            showError('Veuillez renseigner votre adresse e-mail pour recevoir le Starter Kit.');
+            return;
+        }
+        if (!emailInput.checkValidity()) {
+            showError('Veuillez saisir une adresse e-mail valide (exemple : prenom@domaine.fr).');
+            return;
+        }
+
+        setLoading(true);
+
+        try {
+            const formData = new FormData(form);
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                credentials: 'same-origin'
+            });
+
+            const data = await response.json().catch(function () { return null; });
+            if (!response.ok || !data || !data.ok) {
+                const message = (data && data.error)
+                    ? data.error
+                    : 'Une erreur momentanée est survenue. Veuillez réessayer dans quelques instants.';
+                showError(message);
+                setLoading(false);
+                return;
+            }
+
+            form.classList.add('hidden');
+            successMsg.textContent = data.message;
+            downloadLink.href = data.download_url;
+            successBox.classList.remove('hidden');
+
+            // Trigger immediate download when the verified archive is available
+            if (data.archive_available) {
+                window.location.assign(data.download_url);
+            }
+        } catch (err) {
+            showError('Impossible de contacter le serveur pour le moment. Veuillez réessayer.');
+            setLoading(false);
+        }
+    });
+})();
+</script>

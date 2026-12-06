@@ -35,6 +35,7 @@ ENV/
 local_settings.py
 /media/
 /staticfiles/
+/private_storage/
 
 # SQLite databases, backups, journals and WAL
 db.sqlite3

@@ -1,5 +1,9 @@
+import hashlib
+import secrets
 import uuid
+from datetime import timedelta
 from django.db import models
+from django.db.models import F
 from django.utils import timezone
 
 
@@ -69,3 +73,166 @@ class NewsletterSubscriber(models.Model):
     def unsubscribe(self):
         self.status = "unsubscribed"
         self.save(update_fields=["status", "updated_at"])
+
+
+class LeadMagnetLead(models.Model):
+    """
+    Prospect captured via a free downloadable resource (lead magnet).
+    Strictly separates resource delivery from optional GDPR marketing consent.
+    """
+    email = models.EmailField(verbose_name="Adresse e-mail")
+    lead_magnet = models.CharField(
+        max_length=100,
+        default="nextjs-studio-starter",
+        db_index=True,
+        verbose_name="Identifiant du lead magnet"
+    )
+    source = models.CharField(
+        max_length=100,
+        default="blog_template_nextjs",
+        verbose_name="Source d'acquisition"
+    )
+    marketing_consent = models.BooleanField(
+        default=False,
+        verbose_name="Consentement marketing explicite"
+    )
+    marketing_consent_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Date du consentement marketing"
+    )
+    marketing_consent_ip = models.GenericIPAddressField(
+        null=True,
+        blank=True,
+        verbose_name="Adresse IP preuve du consentement"
+    )
+    marketing_consent_text = models.CharField(
+        max_length=350,
+        blank=True,
+        verbose_name="Texte de consentement accepté"
+    )
+    downloaded_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Dernier téléchargement le"
+    )
+    download_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Nombre de téléchargements"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Créé le")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Mis à jour le")
+
+    class Meta:
+        verbose_name = "Prospect Lead Magnet"
+        verbose_name_plural = "Prospects Lead Magnet"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email", "lead_magnet"],
+                name="unique_lead_per_email_and_magnet",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["lead_magnet", "created_at"]),
+            models.Index(fields=["marketing_consent"]),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.email} ({self.lead_magnet})"
+
+    def record_download(self):
+        now = timezone.now()
+        type(self).objects.filter(pk=self.pk).update(
+            downloaded_at=now,
+            download_count=F("download_count") + 1,
+            updated_at=now,
+        )
+        self.refresh_from_db(fields=["downloaded_at", "download_count", "updated_at"])
+
+
+class LeadMagnetDownloadToken(models.Model):
+    """
+    Temporary, hashed, rate-limited download token associated with a LeadMagnetLead.
+    Only the SHA-256 hash is stored in the database; the raw token is never persisted.
+    """
+    lead = models.ForeignKey(
+        LeadMagnetLead,
+        on_delete=models.CASCADE,
+        related_name="download_tokens",
+        verbose_name="Prospect"
+    )
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+        verbose_name="Empreinte SHA-256 du jeton"
+    )
+    expires_at = models.DateTimeField(verbose_name="Expire le")
+    max_uses = models.PositiveSmallIntegerField(default=3, verbose_name="Nombre maximum d'utilisations")
+    use_count = models.PositiveSmallIntegerField(default=0, verbose_name="Nombre d'utilisations")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Créé le")
+    last_used_at = models.DateTimeField(null=True, blank=True, verbose_name="Dernière utilisation le")
+
+    class Meta:
+        verbose_name = "Jeton de téléchargement"
+        verbose_name_plural = "Jetons de téléchargement"
+        ordering = ["-created_at"]
+
+    @staticmethod
+    def hash_token(raw_token: str) -> str:
+        return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+    @classmethod
+    def create_for_lead(cls, lead, ttl_hours: int = 24, max_uses: int = 3):
+        raw_token = secrets.token_urlsafe(32)
+        token_obj = cls.objects.create(
+            lead=lead,
+            token_hash=cls.hash_token(raw_token),
+            expires_at=timezone.now() + timedelta(hours=ttl_hours),
+            max_uses=max_uses,
+        )
+        return raw_token, token_obj
+
+    @classmethod
+    def get_valid_token(cls, raw_token: str):
+        if not raw_token or len(raw_token) > 128:
+            return None
+        token_hash = cls.hash_token(raw_token)
+        token_obj = cls.objects.select_related("lead").filter(token_hash=token_hash).first()
+        if not token_obj:
+            return None
+        if not token_obj.is_valid:
+            return None
+        return token_obj
+
+    @property
+    def is_valid(self) -> bool:
+        return timezone.now() < self.expires_at and self.use_count < self.max_uses
+
+    def consume(self) -> bool:
+        """
+        Atomically increments use_count if and only if the token is still valid.
+        Returns True on success, False if expired or exhausted.
+        """
+        now = timezone.now()
+        updated = type(self).objects.filter(
+            pk=self.pk,
+            expires_at__gt=now,
+            use_count__lt=F("max_uses"),
+        ).update(
+            use_count=F("use_count") + 1,
+            last_used_at=now,
+        )
+        if updated:
+            self.refresh_from_db(fields=["use_count", "last_used_at"])
+            return True
+        return False
+
+    def __str__(self):
+        return f"Token #{self.pk} ({self.lead.lead_magnet}) - {self.use_count}/{self.max_uses}"
