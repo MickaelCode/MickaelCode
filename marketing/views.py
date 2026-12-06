@@ -13,6 +13,7 @@ from .lead_magnets import (
     generate_r2_signed_download_url,
     get_lead_magnet_config,
     is_archive_available,
+    is_r2_lead_magnet_enabled,
     is_safe_token_format,
     resolve_local_archive_path,
     send_lead_magnet_email,
@@ -364,7 +365,7 @@ def lead_magnet_download_view(request, token):
         raise Http404("Ressource non autorisée.")
 
     # R2 private bucket signed URL mode
-    if getattr(settings, "LEAD_MAGNET_USE_R2", False):
+    if is_r2_lead_magnet_enabled():
         signed_url = generate_r2_signed_download_url(cfg["slug"])
         if not signed_url:
             response = render(request, "marketing/lead_magnet_error.html", {

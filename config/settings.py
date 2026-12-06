@@ -161,33 +161,55 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Private Lead Magnet Storage (NEVER served via static/ or public media/)
+# Cloudflare R2 Private Lead Magnet Storage (S3-compatible via boto3)
+R2_ACCOUNT_ID = config("R2_ACCOUNT_ID", default="")
+R2_ACCESS_KEY_ID = config("R2_ACCESS_KEY_ID", default="")
+R2_SECRET_ACCESS_KEY = config("R2_SECRET_ACCESS_KEY", default="")
+R2_BUCKET_NAME = config("R2_BUCKET_NAME", default="mickaelcode-lead-magnets")
+R2_ENDPOINT = config(
+    "R2_ENDPOINT",
+    default=config(
+        "R2_ENDPOINT_URL",
+        default=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else "",
+    ),
+)
+# Backward-compatible alias
+R2_ENDPOINT_URL = R2_ENDPOINT
+
+# Private Lead Magnet Storage Configuration (NEVER served via static/ or public media/)
 PRIVATE_LEAD_MAGNETS_DIR = Path(
     config("PRIVATE_LEAD_MAGNETS_DIR", default=str(BASE_DIR / "private_storage" / "lead_magnets"))
 )
-LEAD_MAGNET_USE_R2 = config("LEAD_MAGNET_USE_R2", default=False, cast=bool)
-LEAD_MAGNET_R2_BUCKET_NAME = config("LEAD_MAGNET_R2_BUCKET_NAME", default="")
+_raw_lead_magnet_use_r2 = config("LEAD_MAGNET_USE_R2", default="").strip().lower()
+if _raw_lead_magnet_use_r2 in ("true", "1", "yes", "on"):
+    LEAD_MAGNET_USE_R2 = True
+elif _raw_lead_magnet_use_r2 in ("false", "0", "no", "off"):
+    LEAD_MAGNET_USE_R2 = False
+else:
+    # Auto-enable R2 private storage when all required R2 credentials and bucket are configured
+    LEAD_MAGNET_USE_R2 = bool(
+        R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME and R2_ENDPOINT
+    )
+
+LEAD_MAGNET_R2_BUCKET_NAME = config("LEAD_MAGNET_R2_BUCKET_NAME", default=R2_BUCKET_NAME)
 LEAD_MAGNET_TOKEN_TTL_HOURS = config("LEAD_MAGNET_TOKEN_TTL_HOURS", default=24, cast=int)
 LEAD_MAGNET_TOKEN_MAX_USES = config("LEAD_MAGNET_TOKEN_MAX_USES", default=3, cast=int)
 LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS = config("LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", default=120, cast=int)
 
-# Cloudflare R2 / S3-Compatible Persistent Storage Configuration
+# Optional Public Media Storage on a SEPARATE R2 bucket (never exposes the private lead-magnet bucket)
 USE_R2 = config("USE_R2", default=False, cast=bool)
-R2_ACCESS_KEY_ID = config("R2_ACCESS_KEY_ID", default="")
-R2_SECRET_ACCESS_KEY = config("R2_SECRET_ACCESS_KEY", default="")
-R2_BUCKET_NAME = config("R2_BUCKET_NAME", default="")
-R2_ENDPOINT_URL = config("R2_ENDPOINT_URL", default="")
+R2_MEDIA_BUCKET_NAME = config("R2_MEDIA_BUCKET_NAME", default="")
 R2_CUSTOM_DOMAIN = config("R2_CUSTOM_DOMAIN", default="")
 
-if USE_R2 and R2_ACCESS_KEY_ID and R2_BUCKET_NAME:
+if USE_R2 and R2_ACCESS_KEY_ID and R2_MEDIA_BUCKET_NAME and R2_MEDIA_BUCKET_NAME != LEAD_MAGNET_R2_BUCKET_NAME:
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3.S3Storage",
             "OPTIONS": {
                 "access_key": R2_ACCESS_KEY_ID,
                 "secret_key": R2_SECRET_ACCESS_KEY,
-                "bucket_name": R2_BUCKET_NAME,
-                "endpoint_url": R2_ENDPOINT_URL,
+                "bucket_name": R2_MEDIA_BUCKET_NAME,
+                "endpoint_url": R2_ENDPOINT,
                 "custom_domain": R2_CUSTOM_DOMAIN or None,
                 "file_overwrite": False,
                 "default_acl": None,  # Cloudflare R2 does not support S3 ACLs
@@ -201,8 +223,8 @@ if USE_R2 and R2_ACCESS_KEY_ID and R2_BUCKET_NAME:
     }
     if R2_CUSTOM_DOMAIN:
         MEDIA_URL = f"https://{R2_CUSTOM_DOMAIN}/"
-    elif R2_ENDPOINT_URL:
-        MEDIA_URL = f"{R2_ENDPOINT_URL.rstrip('/')}/{R2_BUCKET_NAME}/"
+    elif R2_ENDPOINT:
+        MEDIA_URL = f"{R2_ENDPOINT.rstrip('/')}/{R2_MEDIA_BUCKET_NAME}/"
 else:
     STORAGES = {
         "default": {

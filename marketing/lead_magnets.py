@@ -19,7 +19,8 @@ LEAD_MAGNET_REGISTRY = {
         "slug": "nextjs-studio-starter",
         "title": "Starter Kit Next.js — NOVA Studio",
         "filename": "nextjs-studio-starter.zip",
-        "r2_key": "private/lead-magnets/nextjs-studio-starter.zip",
+        "r2_key": "nextjs-studio-starter.zip",
+        "r2_fallback_keys": ["private/lead-magnets/nextjs-studio-starter.zip"],
         "content_type": "application/zip",
         "consent_text": (
             "J'accepte de recevoir par e-mail des conseils pratiques, des ressources "
@@ -114,27 +115,202 @@ def resolve_local_archive_path(slug: str):
     return candidate
 
 
-def _get_r2_client():
+def get_r2_config():
+    """
+    Returns validated Cloudflare R2 configuration dict for the private lead-magnet bucket,
+    or None if credentials/bucket/endpoint are incomplete or still contain placeholders.
+    Never exposes secrets to callers outside server-side storage helpers.
+    """
+    account_id = (getattr(settings, "R2_ACCOUNT_ID", "") or "").strip()
+    access_key = (getattr(settings, "R2_ACCESS_KEY_ID", "") or "").strip()
+    secret_key = (getattr(settings, "R2_SECRET_ACCESS_KEY", "") or "").strip()
+    bucket = (
+        getattr(settings, "LEAD_MAGNET_R2_BUCKET_NAME", "")
+        or getattr(settings, "R2_BUCKET_NAME", "")
+        or ""
+    ).strip()
+    endpoint = (
+        getattr(settings, "R2_ENDPOINT", "")
+        or getattr(settings, "R2_ENDPOINT_URL", "")
+        or ""
+    ).strip()
+
+    if not endpoint and account_id:
+        endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
+
+    if not (access_key and secret_key and bucket and endpoint):
+        return None
+    if "<ACCOUNT_ID>" in endpoint or "<account_id>" in endpoint:
+        return None
+    if not endpoint.startswith("https://"):
+        logger.error("Rejected non-HTTPS R2 endpoint configuration.")
+        return None
+
+    return {
+        "account_id": account_id,
+        "access_key": access_key,
+        "secret_key": secret_key,
+        "bucket": bucket,
+        "endpoint": endpoint.rstrip("/"),
+    }
+
+
+def is_r2_lead_magnet_enabled() -> bool:
+    """
+    Returns True if lead magnets should be served from the private Cloudflare R2 bucket.
+    Respects explicit settings.LEAD_MAGNET_USE_R2 (True/False); if None, auto-detects from R2 credentials.
+    """
+    flag = getattr(settings, "LEAD_MAGNET_USE_R2", None)
+    if flag is False:
+        return False
+    if flag is True:
+        return True
+    return get_r2_config() is not None
+
+
+def _get_r2_client(r2_cfg=None):
     """
     Builds a boto3 S3 client configured for Cloudflare R2 private bucket access.
+    Includes boto3 >= 1.36 checksum compatibility flags for Cloudflare R2.
     Never exposes credentials to callers or templates.
     """
     import boto3
     from botocore.config import Config
 
+    cfg = r2_cfg or get_r2_config()
+    if not cfg:
+        raise RuntimeError("Cloudflare R2 configuration is incomplete.")
+
+    config_kwargs = {
+        "signature_version": "s3v4",
+        "s3": {"addressing_style": "path"},
+    }
+    try:
+        botocore_cfg = Config(
+            **config_kwargs,
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+    except TypeError:
+        botocore_cfg = Config(**config_kwargs)
+
     return boto3.client(
         "s3",
-        endpoint_url=getattr(settings, "R2_ENDPOINT_URL", ""),
-        aws_access_key_id=getattr(settings, "R2_ACCESS_KEY_ID", ""),
-        aws_secret_access_key=getattr(settings, "R2_SECRET_ACCESS_KEY", ""),
+        endpoint_url=cfg["endpoint"],
+        aws_access_key_id=cfg["access_key"],
+        aws_secret_access_key=cfg["secret_key"],
         region_name="auto",
-        config=Config(signature_version="s3v4"),
+        config=botocore_cfg,
     )
+
+
+def get_r2_object_metadata(slug: str):
+    """
+    Checks whether the authorized lead magnet ZIP exists in the private Cloudflare R2 bucket.
+    Checks the primary key ('nextjs-studio-starter.zip') and optional fallback keys.
+    Returns (object_key, content_length) if found, or (None, None) on missing/error.
+    """
+    cfg = get_lead_magnet_config(slug)
+    if not cfg:
+        return None, None
+
+    r2_cfg = get_r2_config()
+    if not r2_cfg:
+        logger.warning("R2 lead magnet storage enabled but credentials/bucket/endpoint are incomplete.")
+        return None, None
+
+    candidate_keys = [cfg["r2_key"]] + list(cfg.get("r2_fallback_keys", []))
+
+    try:
+        client = _get_r2_client(r2_cfg)
+    except Exception as exc:
+        logger.error("Failed to initialize R2 S3 client (%s)", exc.__class__.__name__)
+        return None, None
+
+    from botocore.exceptions import ClientError
+
+    for key in candidate_keys:
+        try:
+            head = client.head_object(Bucket=r2_cfg["bucket"], Key=key)
+            return key, int(head.get("ContentLength", 0))
+        except ClientError as exc:
+            error_code = str(exc.response.get("Error", {}).get("Code", ""))
+            http_status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if error_code in ("404", "NoSuchKey", "NotFound") or http_status == 404:
+                continue
+            if error_code in ("403", "AccessDenied", "Forbidden") or http_status == 403:
+                logger.error(
+                    "R2 permission denied (403) accessing private bucket for slug=%s",
+                    slug,
+                )
+                return None, None
+            logger.warning(
+                "R2 head_object error for slug=%s (code=%s, status=%s)",
+                slug,
+                error_code,
+                http_status,
+            )
+            return None, None
+        except Exception as exc:
+            logger.warning("R2 head_object exception for slug=%s (%s)", slug, exc.__class__.__name__)
+            return None, None
+
+    return None, None
+
+
+def upload_file_to_r2(slug: str, source) -> bool:
+    """
+    Uploads a validated ZIP archive (Path or file-like object) to the private R2 bucket.
+    Never sets any public ACL; enforces application/zip and attachment Content-Disposition.
+    """
+    cfg = get_lead_magnet_config(slug)
+    r2_cfg = get_r2_config()
+    if not cfg or not r2_cfg:
+        return False
+
+    try:
+        client = _get_r2_client(r2_cfg)
+        if isinstance(source, (str, Path)):
+            path = Path(source)
+            if not path.is_file() or not zipfile.is_zipfile(path):
+                logger.error("Refused to upload non-ZIP file to R2 for slug=%s", slug)
+                return False
+            with open(path, "rb") as fh:
+                client.put_object(
+                    Bucket=r2_cfg["bucket"],
+                    Key=cfg["r2_key"],
+                    Body=fh,
+                    ContentType=cfg["content_type"],
+                    ContentDisposition=f'attachment; filename="{cfg["filename"]}"',
+                )
+        else:
+            try:
+                source.seek(0)
+            except Exception:
+                pass
+            if not zipfile.is_zipfile(source):
+                logger.error("Refused to upload invalid ZIP stream to R2 for slug=%s", slug)
+                return False
+            try:
+                source.seek(0)
+            except Exception:
+                pass
+            client.put_object(
+                Bucket=r2_cfg["bucket"],
+                Key=cfg["r2_key"],
+                Body=source,
+                ContentType=cfg["content_type"],
+                ContentDisposition=f'attachment; filename="{cfg["filename"]}"',
+            )
+        return True
+    except Exception as exc:
+        logger.error("Failed to upload private lead magnet to R2 for slug=%s (%s)", slug, exc.__class__.__name__)
+        return False
 
 
 def generate_r2_signed_download_url(slug: str):
     """
-    Generates a short-lived pre-signed download URL from a private Cloudflare R2 bucket.
+    Generates a short-lived pre-signed download URL from the private Cloudflare R2 bucket.
     Verifies object existence first via head_object so broken links are never issued.
     Returns the signed URL string, or None if unavailable/unconfigured.
     """
@@ -142,27 +318,24 @@ def generate_r2_signed_download_url(slug: str):
     if not cfg:
         return None
 
-    bucket = (
-        getattr(settings, "LEAD_MAGNET_R2_BUCKET_NAME", "")
-        or getattr(settings, "R2_BUCKET_NAME", "")
-    )
-    access_key = getattr(settings, "R2_ACCESS_KEY_ID", "")
-    secret_key = getattr(settings, "R2_SECRET_ACCESS_KEY", "")
-    endpoint = getattr(settings, "R2_ENDPOINT_URL", "")
-    if not (bucket and access_key and secret_key and endpoint):
-        logger.warning("R2 lead magnet storage enabled but credentials/bucket are incomplete.")
+    r2_cfg = get_r2_config()
+    if not r2_cfg:
+        logger.warning("R2 lead magnet storage enabled but credentials/bucket/endpoint are incomplete.")
+        return None
+
+    object_key, _ = get_r2_object_metadata(slug)
+    if not object_key:
         return None
 
     expiry = getattr(settings, "LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", 120)
 
     try:
-        client = _get_r2_client()
-        client.head_object(Bucket=bucket, Key=cfg["r2_key"])
+        client = _get_r2_client(r2_cfg)
         signed_url = client.generate_presigned_url(
             "get_object",
             Params={
-                "Bucket": bucket,
-                "Key": cfg["r2_key"],
+                "Bucket": r2_cfg["bucket"],
+                "Key": object_key,
                 "ResponseContentDisposition": f'attachment; filename="{cfg["filename"]}"',
                 "ResponseContentType": cfg["content_type"],
             },
@@ -170,7 +343,7 @@ def generate_r2_signed_download_url(slug: str):
         )
         return signed_url
     except Exception as exc:
-        logger.warning("R2 private archive unavailable for slug=%s: %s", slug, exc.__class__.__name__)
+        logger.warning("R2 signed URL generation failed for slug=%s (%s)", slug, exc.__class__.__name__)
         return None
 
 
@@ -178,8 +351,9 @@ def is_archive_available(slug: str) -> bool:
     """
     Checks whether the verified lead magnet archive is currently available for delivery.
     """
-    if getattr(settings, "LEAD_MAGNET_USE_R2", False):
-        return generate_r2_signed_download_url(slug) is not None
+    if is_r2_lead_magnet_enabled():
+        object_key, _ = get_r2_object_metadata(slug)
+        return object_key is not None
     return resolve_local_archive_path(slug) is not None
 
 

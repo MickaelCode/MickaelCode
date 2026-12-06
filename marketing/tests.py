@@ -495,3 +495,184 @@ class LeadMagnetTests(TestCase):
                 ]:
                     self.assertNotIn(forbidden, names)
 
+
+class CloudflareR2LeadMagnetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.r2_settings = {
+            "R2_ACCOUNT_ID": "testaccount123456",
+            "R2_ACCESS_KEY_ID": "test_r2_access_key_secret_check",
+            "R2_SECRET_ACCESS_KEY": "test_r2_secret_key_never_expose",
+            "R2_BUCKET_NAME": "mickaelcode-lead-magnets",
+            "LEAD_MAGNET_R2_BUCKET_NAME": "mickaelcode-lead-magnets",
+            "R2_ENDPOINT": "https://testaccount123456.r2.cloudflarestorage.com",
+            "R2_ENDPOINT_URL": "https://testaccount123456.r2.cloudflarestorage.com",
+            "LEAD_MAGNET_USE_R2": True,
+            "LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS": 120,
+            "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+        }
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def test_r2_config_derives_endpoint_and_rejects_placeholders_or_http(self):
+        from marketing.lead_magnets import get_r2_config, is_r2_lead_magnet_enabled
+
+        # Auto-derives endpoint from R2_ACCOUNT_ID when R2_ENDPOINT is empty
+        with override_settings(
+            R2_ACCOUNT_ID="acct999",
+            R2_ACCESS_KEY_ID="key",
+            R2_SECRET_ACCESS_KEY="secret",
+            R2_BUCKET_NAME="mickaelcode-lead-magnets",
+            LEAD_MAGNET_R2_BUCKET_NAME="",
+            R2_ENDPOINT="",
+            R2_ENDPOINT_URL="",
+            LEAD_MAGNET_USE_R2=None,
+        ):
+            cfg = get_r2_config()
+            self.assertIsNotNone(cfg)
+            self.assertEqual(cfg["bucket"], "mickaelcode-lead-magnets")
+            self.assertEqual(cfg["endpoint"], "https://acct999.r2.cloudflarestorage.com")
+            self.assertTrue(is_r2_lead_magnet_enabled())
+
+        # Rejects unreplaced placeholder endpoint
+        with override_settings(
+            **{**self.r2_settings, "R2_ENDPOINT": "https://<ACCOUNT_ID>.r2.cloudflarestorage.com"}
+        ):
+            self.assertIsNone(get_r2_config())
+
+        # Rejects insecure non-HTTPS endpoint
+        with override_settings(
+            **{**self.r2_settings, "R2_ENDPOINT": "http://testaccount123456.r2.cloudflarestorage.com"}
+        ):
+            self.assertIsNone(get_r2_config())
+
+    def test_r2_signed_url_delivery_after_email_capture(self):
+        from unittest.mock import MagicMock
+
+        mock_client = MagicMock()
+        mock_client.head_object.return_value = {"ContentLength": 5900000}
+        signed_url = (
+            "https://testaccount123456.r2.cloudflarestorage.com/mickaelcode-lead-magnets/"
+            "nextjs-studio-starter.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=120"
+        )
+        mock_client.generate_presigned_url.return_value = signed_url
+
+        with override_settings(**self.r2_settings), patch(
+            "marketing.lead_magnets._get_r2_client", return_value=mock_client
+        ):
+            # 1. Capture email via form endpoint
+            capture = self.client.post(
+                reverse("marketing:lead_magnet_request"),
+                {
+                    "email": "r2user@example.com",
+                    "lead_magnet": "nextjs-studio-starter",
+                    "source": "landing_starter_kit_nextjs",
+                },
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(capture.status_code, 200)
+            payload = capture.json()
+            self.assertTrue(payload["ok"])
+            self.assertTrue(payload["archive_available"])
+
+            # 2. Download via temporary token endpoint -> redirects to short-lived signed R2 URL
+            dl = self.client.get(payload["download_url"])
+            self.assertEqual(dl.status_code, 302)
+            self.assertEqual(dl["Location"], signed_url)
+            self.assertIn("noindex", dl["X-Robots-Tag"])
+            self.assertIn("no-store", dl["Cache-Control"])
+
+            mock_client.head_object.assert_called_with(
+                Bucket="mickaelcode-lead-magnets",
+                Key="nextjs-studio-starter.zip",
+            )
+            mock_client.generate_presigned_url.assert_called_once_with(
+                "get_object",
+                Params={
+                    "Bucket": "mickaelcode-lead-magnets",
+                    "Key": "nextjs-studio-starter.zip",
+                    "ResponseContentDisposition": 'attachment; filename="nextjs-studio-starter.zip"',
+                    "ResponseContentType": "application/zip",
+                },
+                ExpiresIn=120,
+            )
+
+            lead = LeadMagnetLead.objects.get(email="r2user@example.com")
+            self.assertEqual(lead.download_count, 1)
+            self.assertIsNotNone(lead.downloaded_at)
+
+    def test_r2_permission_denied_and_missing_object_return_503_without_leaking_secrets(self):
+        from unittest.mock import MagicMock
+        from botocore.exceptions import ClientError
+
+        for code, http_status in [("AccessDenied", 403), ("NoSuchKey", 404)]:
+            cache.clear()
+            mock_client = MagicMock()
+            mock_client.head_object.side_effect = ClientError(
+                {"Error": {"Code": code, "Message": "Denied"}, "ResponseMetadata": {"HTTPStatusCode": http_status}},
+                "HeadObject",
+            )
+
+            with override_settings(**self.r2_settings), patch(
+                "marketing.lead_magnets._get_r2_client", return_value=mock_client
+            ):
+                lead, _ = LeadMagnetLead.objects.get_or_create(
+                    email=f"err_{code.lower()}@example.com",
+                    lead_magnet="nextjs-studio-starter",
+                )
+                raw_token, token_obj = LeadMagnetDownloadToken.create_for_lead(lead, ttl_hours=1, max_uses=3)
+                resp = self.client.get(reverse("marketing:lead_magnet_download", kwargs={"token": raw_token}))
+
+                self.assertEqual(resp.status_code, 503)
+                html = resp.content.decode("utf-8")
+                self.assertNotIn("test_r2_access_key_secret_check", html)
+                self.assertNotIn("test_r2_secret_key_never_expose", html)
+                self.assertNotIn("testaccount123456", html)
+                # Token must NOT be consumed when R2 delivery failed
+                token_obj.refresh_from_db()
+                self.assertEqual(token_obj.use_count, 0)
+
+    def test_r2_upload_helper_sends_private_zip_without_public_acl(self):
+        from unittest.mock import MagicMock
+        from marketing.lead_magnets import upload_file_to_r2
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("nextjs-studio-starter/package.json", '{"name":"r2-test"}')
+        buf.seek(0)
+
+        mock_client = MagicMock()
+        with override_settings(**self.r2_settings), patch(
+            "marketing.lead_magnets._get_r2_client", return_value=mock_client
+        ):
+            ok = upload_file_to_r2("nextjs-studio-starter", buf)
+            self.assertTrue(ok)
+            mock_client.put_object.assert_called_once()
+            kwargs = mock_client.put_object.call_args.kwargs
+            self.assertEqual(kwargs["Bucket"], "mickaelcode-lead-magnets")
+            self.assertEqual(kwargs["Key"], "nextjs-studio-starter.zip")
+            self.assertEqual(kwargs["ContentType"], "application/zip")
+            self.assertEqual(kwargs["ContentDisposition"], 'attachment; filename="nextjs-studio-starter.zip"')
+            # Private bucket: NO public ACL may ever be passed
+            self.assertNotIn("ACL", kwargs)
+
+    def test_r2_secrets_never_exposed_in_frontend_or_responses(self):
+        from unittest.mock import MagicMock
+
+        mock_client = MagicMock()
+        mock_client.head_object.return_value = {"ContentLength": 1024}
+
+        with override_settings(**self.r2_settings), patch(
+            "marketing.lead_magnets._get_r2_client", return_value=mock_client
+        ):
+            landing = self.client.get(reverse("starter_kit_nextjs"))
+            self.assertEqual(landing.status_code, 200)
+            body = landing.content.decode("utf-8")
+            self.assertNotIn("test_r2_access_key_secret_check", body)
+            self.assertNotIn("test_r2_secret_key_never_expose", body)
+            self.assertNotIn("testaccount123456", body)
+            self.assertNotIn("r2.cloudflarestorage.com", body)
+
+

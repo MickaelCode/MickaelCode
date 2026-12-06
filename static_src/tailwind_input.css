@@ -221,7 +221,7 @@
   }
   .burger.toggle .line1,
   .burger-open .line1 {
-    transform: translateY(6px) rotate(45deg);
+    transform: translateY(9px) rotate(45deg);
     background-color: #00FFFF !important;
     box-shadow: 0 0 8px #00FFFF;
   }
@@ -232,7 +232,7 @@
   }
   .burger.toggle .line3,
   .burger-open .line3 {
-    transform: translateY(-6px) rotate(-45deg);
+    transform: translateY(-9px) rotate(-45deg);
     background-color: #00FFFF !important;
     box-shadow: 0 0 8px #00FFFF;
   }

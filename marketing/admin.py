@@ -158,16 +158,52 @@ class LeadMagnetResourceAdmin(ModelAdmin):
         ),
     )
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # If R2 private storage is active and a ZIP file was uploaded, sync it directly to the private R2 bucket
+        if "archive_file" in form.changed_data and obj.archive_file and obj.archive_file.name:
+            from django.contrib import messages
+            from .lead_magnets import is_r2_lead_magnet_enabled, upload_file_to_r2
+
+            if is_r2_lead_magnet_enabled():
+                ok = upload_file_to_r2(obj.slug, obj.archive_file.path)
+                if ok:
+                    self.message_user(
+                        request,
+                        "Archive ZIP synchronisée avec succès sur le bucket privé Cloudflare R2.",
+                        level=messages.SUCCESS,
+                    )
+                else:
+                    self.message_user(
+                        request,
+                        "Archive enregistrée localement, mais la synchronisation vers Cloudflare R2 a échoué. Vérifiez les identifiants R2.",
+                        level=messages.WARNING,
+                    )
+
     @admin.display(description="État de l'archive privée")
     def archive_status(self, obj):
-        from .lead_magnets import resolve_local_archive_path
+        from .lead_magnets import (
+            get_r2_config,
+            get_r2_object_metadata,
+            is_r2_lead_magnet_enabled,
+            resolve_local_archive_path,
+        )
 
         if not obj or not obj.slug:
             return "Non enregistrée"
+        if is_r2_lead_magnet_enabled():
+            r2_cfg = get_r2_config()
+            bucket_label = r2_cfg["bucket"] if r2_cfg else "R2 non configuré"
+            key, size_bytes = get_r2_object_metadata(obj.slug)
+            if key:
+                size_mb = (size_bytes or 0) / (1024 * 1024)
+                return f"Cloudflare R2 ({bucket_label}) — Prête ({size_mb:.2f} Mo)"
+            return f"Absente du bucket R2 ({bucket_label}) — uploadez le ZIP ci-dessus"
+
         path = resolve_local_archive_path(obj.slug)
         if path and path.is_file():
             size_mb = path.stat().st_size / (1024 * 1024)
-            return f"Prête ({size_mb:.2f} Mo)"
+            return f"Stockage privé local — Prête ({size_mb:.2f} Mo)"
         return "Aucune archive ZIP détectée — uploadez le fichier ci-dessus"
 
 
