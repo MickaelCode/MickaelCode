@@ -714,6 +714,69 @@ class CloudflareR2LeadMagnetTests(TestCase):
             self.assertNotIn("missingcfg@example.com", joined_logs)
             self.assertNotIn("test_r2_secret_key_never_expose", joined_logs)
 
+    def test_non_sensitive_r2_defaults_and_empty_secrets(self):
+        from django.conf import settings as django_settings
+        from marketing.lead_magnets import get_r2_configuration_status, get_r2_presigned_ttl
+
+        # Verify non-sensitive defaults are preconfigured out of the box
+        self.assertEqual(django_settings.R2_ACCOUNT_ID, "00acfa9a8a9b6b9a660ac7150df58918")
+        self.assertEqual(django_settings.R2_BUCKET_NAME, "mickaelcode-lead-magnets")
+        self.assertEqual(django_settings.R2_DOWNLOAD_OBJECT_KEY, "nextjs-studio-starter.zip")
+        self.assertEqual(django_settings.R2_PRESIGNED_URL_TTL, 300)
+        self.assertEqual(
+            django_settings.R2_ENDPOINT,
+            "https://00acfa9a8a9b6b9a660ac7150df58918.r2.cloudflarestorage.com",
+        )
+        # Verify secrets are NEVER hardcoded in settings defaults
+        self.assertEqual(django_settings.R2_ACCESS_KEY_ID, "")
+        self.assertEqual(django_settings.R2_SECRET_ACCESS_KEY, "")
+
+        # Verify status cleanly reports only the 2 missing secrets
+        status = get_r2_configuration_status()
+        self.assertFalse(status["is_complete"])
+        self.assertEqual(status["missing"], ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"])
+
+        # Verify all non-sensitive defaults remain overridable via settings/env
+        with override_settings(
+            R2_BUCKET_NAME="custom-bucket",
+            LEAD_MAGNET_R2_BUCKET_NAME="custom-bucket",
+            R2_PRESIGNED_URL_TTL=600,
+        ):
+            self.assertEqual(get_r2_configuration_status()["bucket"], "custom-bucket")
+            self.assertEqual(get_r2_presigned_ttl(), 600)
+
+    def test_partial_r2_secrets_detected_safely_without_breaking_site(self):
+        from marketing.lead_magnets import get_r2_configuration_status
+
+        partial = {
+            **self.r2_settings,
+            "R2_ACCESS_KEY_ID": "only_one_secret_key_set_12345",
+            "R2_SECRET_ACCESS_KEY": "",
+            "LEAD_MAGNET_USE_R2": False,
+        }
+        with override_settings(**partial):
+            status = get_r2_configuration_status()
+            self.assertFalse(status["is_complete"])
+            self.assertTrue(status["has_partial_secrets"])
+            self.assertEqual(status["missing"], ["R2_SECRET_ACCESS_KEY"])
+
+            # Unrelated pages of the site remain 100% healthy
+            for page_name in ("core:home", "core:about", "blog:post_list"):
+                self.assertEqual(self.client.get(reverse(page_name)).status_code, 200)
+
+            # Lead magnet endpoint fails closed cleanly (503) without leaking the partial key
+            with self.assertLogs("marketing.lead_magnets", level="WARNING") as logs:
+                resp = self.client.post(
+                    reverse("marketing:lead_magnet_request"),
+                    {"email": "partial@example.com", "lead_magnet": "nextjs-studio-starter"},
+                    HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                )
+            self.assertEqual(resp.status_code, 503)
+            self.assertFalse(resp.json()["ok"])
+            self.assertNotIn("only_one_secret_key_set_12345", resp.content.decode("utf-8"))
+            self.assertNotIn("only_one_secret_key_set_12345", "\n".join(logs.output))
+            self.assertNotIn("partial@example.com", "\n".join(logs.output))
+
     def test_r2_permission_denied_and_missing_object_return_503_without_leaking_secrets(self):
         from unittest.mock import MagicMock
         from botocore.exceptions import ClientError

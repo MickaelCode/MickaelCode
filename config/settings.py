@@ -162,7 +162,9 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Cloudflare R2 Private Lead Magnet Storage (S3-compatible via boto3)
-R2_ACCOUNT_ID = config("R2_ACCOUNT_ID", default="")
+# Non-sensitive defaults are preconfigured and remain 100% overridable via environment variables.
+# Secret keys (R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) MUST NEVER be hardcoded in code or Git.
+R2_ACCOUNT_ID = config("R2_ACCOUNT_ID", default="00acfa9a8a9b6b9a660ac7150df58918")
 R2_ACCESS_KEY_ID = config("R2_ACCESS_KEY_ID", default="")
 R2_SECRET_ACCESS_KEY = config("R2_SECRET_ACCESS_KEY", default="")
 R2_BUCKET_NAME = config("R2_BUCKET_NAME", default="mickaelcode-lead-magnets")

@@ -183,15 +183,30 @@ Le projet est configuré pour un déploiement continu sur **Railway** :
 
 Le téléchargement gratuit du template Next.js (`nextjs-studio-starter.zip`) s'appuie sur le bucket privé **Cloudflare R2** `mickaelcode-lead-magnets` via `boto3` (URLs pré-signées temporaires générées uniquement côté serveur après validation du formulaire).
 
-### Variables d'environnement à renseigner dans Railway (`Service Django → Variables`)
+### Procédure minimale (1 seule opération manuelle sur Railway)
 
-| Variable | Rôle | Valeur attendue |
+`railway.json` ne prend pas en charge la déclaration de variables d'environnement runtime. Pour éviter toute ressaisie manuelle après chaque `git push`, les paramètres **non sensibles** disposent déjà de valeurs par défaut dans `config/settings.py` (toutes surchargeables via variables d'environnement) :
+
+- `R2_ACCOUNT_ID` = `00acfa9a8a9b6b9a660ac7150df58918` (l'endpoint `https://00acfa9a8a9b6b9a660ac7150df58918.r2.cloudflarestorage.com` est construit automatiquement)
+- `R2_BUCKET_NAME` = `mickaelcode-lead-magnets`
+- `R2_DOWNLOAD_OBJECT_KEY` = `nextjs-studio-starter.zip`
+- `R2_PRESIGNED_URL_TTL` = `300`
+
+Il suffit donc d'enregistrer **une seule fois** les **2 clés secrètes** dans **Railway → Service Django → Variables** (conservées automatiquement entre tous les déploiements futurs) :
+
+| Variable (obligatoire sur Railway) | Rôle | Provenance Cloudflare |
 | :--- | :--- | :--- |
-| `R2_ACCOUNT_ID` | Identifiant de votre compte Cloudflare | Identifiant hexadécimal 32 caractères visible dans l'URL du dashboard R2 |
-| `R2_ACCESS_KEY_ID` | Clé publique du token API R2 (restreint au bucket `mickaelcode-lead-magnets`) | Générée dans Cloudflare R2 → *Manage R2 API Tokens* |
-| `R2_SECRET_ACCESS_KEY` | Clé secrète du token API R2 | Affichée une seule fois lors de la création du token R2 |
-| `R2_BUCKET_NAME` | Nom du bucket privé R2 | `mickaelcode-lead-magnets` |
-| `R2_DOWNLOAD_OBJECT_KEY` | Chemin exact du fichier ZIP dans le bucket | `nextjs-studio-starter.zip` *(ou le chemin exact du fichier présent dans votre bucket)* |
-| `R2_PRESIGNED_URL_TTL` | Durée de validité de l'URL pré-signée (en secondes, bornée entre 30 et 3600) | `300` |
+| `R2_ACCESS_KEY_ID` | Identifiant de la clé API R2 (restreinte au bucket `mickaelcode-lead-magnets`) | Cloudflare R2 → *Manage R2 API Tokens → Create API token* |
+| `R2_SECRET_ACCESS_KEY` | Secret de la clé API R2 | Affiché une seule fois lors de la création du token R2 |
 
-> L'endpoint S3 `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` est construit automatiquement côté serveur à partir de `R2_ACCOUNT_ID` (vous pouvez aussi définir explicitement `R2_ENDPOINT`). Ne renseignez jamais de vraies clés API dans Git ou dans le frontend, et laissez l'accès public du bucket **désactivé**.
+#### Variables optionnelles (uniquement si vous souhaitez remplacer les valeurs par défaut)
+
+| Variable | Valeur par défaut Django | Rôle |
+| :--- | :--- | :--- |
+| `R2_ACCOUNT_ID` | `00acfa9a8a9b6b9a660ac7150df58918` | Identifiant du compte Cloudflare |
+| `R2_BUCKET_NAME` | `mickaelcode-lead-magnets` | Nom du bucket privé R2 |
+| `R2_DOWNLOAD_OBJECT_KEY` | `nextjs-studio-starter.zip` | Clé exacte du fichier ZIP dans le bucket |
+| `R2_PRESIGNED_URL_TTL` | `300` | Durée de validité de l'URL pré-signée (secondes, bornée 30–3600) |
+| `R2_ENDPOINT` | `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` | Endpoint S3 explicite si différent |
+
+> Ne renseignez jamais `R2_ACCESS_KEY_ID` ni `R2_SECRET_ACCESS_KEY` dans le code, Git ou le frontend, et laissez l'accès public du bucket **désactivé**. Si la configuration R2 est absente ou incomplète, le reste du site continue de fonctionner normalement et seul le téléchargement refuse proprement (`HTTP 503`) sans exposer de secret.

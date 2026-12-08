@@ -211,6 +211,7 @@ class LeadMagnetResourceAdmin(ModelAdmin):
     def archive_status(self, obj):
         from .lead_magnets import (
             get_r2_config,
+            get_r2_configuration_status,
             get_r2_object_metadata,
             is_r2_lead_magnet_enabled,
             resolve_local_archive_path,
@@ -219,6 +220,10 @@ class LeadMagnetResourceAdmin(ModelAdmin):
         if not obj or not obj.slug:
             return "Non enregistrée"
         if is_r2_lead_magnet_enabled():
+            r2_status = get_r2_configuration_status()
+            if not r2_status["is_complete"]:
+                missing = ", ".join(r2_status["missing"])
+                return f"Configuration R2 incomplète (manquant : {missing})"
             r2_cfg = get_r2_config()
             bucket_label = r2_cfg["bucket"] if r2_cfg else "R2 non configuré"
             key, size_bytes = get_r2_object_metadata(obj.slug)

@@ -114,6 +114,54 @@ def resolve_local_archive_path(slug: str):
     return candidate
 
 
+def get_r2_configuration_status():
+    """
+    Inspects Cloudflare R2 settings and returns a safe diagnostic dict
+    listing ONLY missing variable names (never secret values).
+    """
+    account_id = (getattr(settings, "R2_ACCOUNT_ID", "") or "").strip()
+    access_key = (getattr(settings, "R2_ACCESS_KEY_ID", "") or "").strip()
+    secret_key = (getattr(settings, "R2_SECRET_ACCESS_KEY", "") or "").strip()
+    bucket = (
+        getattr(settings, "LEAD_MAGNET_R2_BUCKET_NAME", "")
+        or getattr(settings, "R2_BUCKET_NAME", "")
+        or ""
+    ).strip()
+    endpoint = (
+        getattr(settings, "R2_ENDPOINT", "")
+        or getattr(settings, "R2_ENDPOINT_URL", "")
+        or ""
+    ).strip()
+    if not endpoint and account_id:
+        endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
+
+    missing = []
+    if not account_id and not endpoint:
+        missing.append("R2_ACCOUNT_ID")
+    if not access_key:
+        missing.append("R2_ACCESS_KEY_ID")
+    if not secret_key:
+        missing.append("R2_SECRET_ACCESS_KEY")
+    if not bucket:
+        missing.append("R2_BUCKET_NAME")
+
+    endpoint_valid = (
+        bool(endpoint)
+        and endpoint.startswith("https://")
+        and "<ACCOUNT_ID>" not in endpoint
+        and "<account_id>" not in endpoint
+    )
+    if not endpoint_valid and "R2_ACCOUNT_ID" not in missing:
+        missing.append("R2_ENDPOINT")
+
+    return {
+        "is_complete": len(missing) == 0,
+        "missing": missing,
+        "has_partial_secrets": bool(access_key) != bool(secret_key),
+        "bucket": bucket,
+    }
+
+
 def get_r2_config():
     """
     Returns validated Cloudflare R2 configuration dict for the private lead-magnet bucket,
@@ -138,6 +186,12 @@ def get_r2_config():
         endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
 
     if not (access_key and secret_key and bucket and endpoint):
+        if bool(access_key) != bool(secret_key):
+            status = get_r2_configuration_status()
+            logger.warning(
+                "Configuration Cloudflare R2 incomplète : variable(s) manquante(s) %s",
+                ", ".join(status["missing"]),
+            )
         return None
     if "<ACCOUNT_ID>" in endpoint or "<account_id>" in endpoint:
         return None
@@ -158,13 +212,29 @@ def is_r2_lead_magnet_enabled() -> bool:
     """
     Returns True if lead magnets should be served from the private Cloudflare R2 bucket.
     Respects explicit settings.LEAD_MAGNET_USE_R2 (True/False); if None, auto-detects from R2 credentials.
+    Also detects partial R2 secret configuration safely so downloads fail closed rather than silently falling back.
     """
     flag = getattr(settings, "LEAD_MAGNET_USE_R2", None)
     if flag is False:
+        # Even if LEAD_MAGNET_USE_R2 defaulted to False at import time, detect runtime/partial secret config
+        status = get_r2_configuration_status()
+        if status["has_partial_secrets"]:
+            logger.warning(
+                "Configuration Cloudflare R2 partielle détectée : variable(s) manquante(s) %s",
+                ", ".join(status["missing"]),
+            )
+            return True
         return False
     if flag is True:
         return True
-    return get_r2_config() is not None
+    status = get_r2_configuration_status()
+    if status["has_partial_secrets"]:
+        logger.warning(
+            "Configuration Cloudflare R2 partielle détectée : variable(s) manquante(s) %s",
+            ", ".join(status["missing"]),
+        )
+        return True
+    return status["is_complete"]
 
 
 def _get_r2_client(r2_cfg=None):
