@@ -10,4 +10,5 @@ urlpatterns = [
     path("lead-magnet/request/", views.lead_magnet_request_view, name="lead_magnet_request"),
     path("lead-magnet/confirmation/", views.lead_magnet_confirmation_view, name="lead_magnet_confirmation"),
     path("lead-magnet/download/<str:token>/", views.lead_magnet_download_view, name="lead_magnet_download"),
+    path("lead-magnet/event/", views.lead_magnet_event_view, name="lead_magnet_event"),
 ]

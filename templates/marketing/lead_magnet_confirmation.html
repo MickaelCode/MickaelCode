@@ -26,13 +26,16 @@
         </div>
 
         {% if archive_available %}
-        <div class="pt-2">
+        <div class="pt-2 space-y-3">
             <a href="{{ download_url }}"
                id="confirm-download-btn"
                class="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full font-righteous text-sm tracking-wide text-black bg-cyan border-2 border-cyan hover:bg-tomato hover:border-tomato hover:text-white transition-all duration-300">
                 <i class="fa fa-download" aria-hidden="true"></i>
                 <span>Télécharger {{ lead_magnet_cfg.filename }}</span>
             </a>
+            <p class="text-xs text-neutral-400 leading-relaxed">
+                Le lien temporaire expire automatiquement après une courte durée. Si le téléchargement échoue ou si le lien a expiré, tu peux <a href="{% url 'starter_kit_nextjs' %}" class="text-cyan hover:text-tomato underline">générer un nouveau lien gratuitement</a> ou <a href="{% url 'core:contact' %}" class="text-cyan hover:text-tomato underline">me contacter</a>.
+            </p>
         </div>
         {% else %}
         <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-sm leading-relaxed" role="status">

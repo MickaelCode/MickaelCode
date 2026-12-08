@@ -2,13 +2,13 @@ import logging
 from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
-from django.http import FileResponse, Http404, HttpResponseRedirect, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
-from .forms import LeadMagnetCaptureForm
+from .forms import LeadMagnetCaptureForm, SAFE_SOURCE_RE
 from .lead_magnets import (
     generate_r2_signed_download_url,
     get_lead_magnet_config,
@@ -18,7 +18,12 @@ from .lead_magnets import (
     resolve_local_archive_path,
     send_lead_magnet_email,
 )
-from .models import LeadMagnetDownloadToken, LeadMagnetLead, NewsletterSubscriber
+from .models import (
+    LeadMagnetDownloadToken,
+    LeadMagnetEvent,
+    LeadMagnetLead,
+    NewsletterSubscriber,
+)
 from .services import get_newsletter_service
 
 logger = logging.getLogger(__name__)
@@ -93,9 +98,14 @@ def subscribe_view(request):
 def unsubscribe_token_view(request, token):
     """
     1-click instant unsubscribe from newsletter using unique secret token.
+    Also records marketing opt-out timestamp on any matching LeadMagnetLead rows.
     """
     subscriber = get_object_or_404(NewsletterSubscriber, unsubscribe_token=token)
     subscriber.unsubscribe()
+    LeadMagnetLead.objects.filter(email=subscriber.email, marketing_consent=True).update(
+        marketing_consent=False,
+        unsubscribed_at=timezone.now(),
+    )
 
     # Sync unsubscribe to provider
     service = get_newsletter_service()
@@ -115,6 +125,11 @@ def unsubscribe_view(request):
             subscriber.unsubscribe()
             service = get_newsletter_service()
             service.unsubscribe_contact(email)
+        if email:
+            LeadMagnetLead.objects.filter(email=email, marketing_consent=True).update(
+                marketing_consent=False,
+                unsubscribed_at=timezone.now(),
+            )
         messages.success(request, f"L'adresse {email} a bien été désinscrite de nos listes de diffusion.")
         return render(request, "marketing/unsubscribed.html", {"email": email})
 
@@ -203,25 +218,31 @@ def lead_magnet_request_view(request):
                 lead_magnet=lead_magnet_slug,
                 defaults={
                     "source": source,
+                    "request_count": 1,
+                    "last_requested_at": now,
                     "marketing_consent": marketing_consent,
                     "marketing_consent_at": now if marketing_consent else None,
                     "marketing_consent_ip": ip_addr if marketing_consent else None,
                     "marketing_consent_text": cfg["consent_text"] if marketing_consent else "",
                 },
             )
-            if not created and marketing_consent and not lead.marketing_consent:
-                # Upgrade consent only when explicitly granted; NEVER downgrade True -> False
-                lead.marketing_consent = True
-                lead.marketing_consent_at = now
-                lead.marketing_consent_ip = ip_addr
-                lead.marketing_consent_text = cfg["consent_text"]
-                lead.save(update_fields=[
-                    "marketing_consent",
-                    "marketing_consent_at",
-                    "marketing_consent_ip",
-                    "marketing_consent_text",
-                    "updated_at",
-                ])
+            if not created:
+                lead.record_request()
+                if marketing_consent and not lead.marketing_consent:
+                    # Upgrade consent only when explicitly granted; NEVER downgrade True -> False
+                    lead.marketing_consent = True
+                    lead.marketing_consent_at = now
+                    lead.marketing_consent_ip = ip_addr
+                    lead.marketing_consent_text = cfg["consent_text"]
+                    lead.unsubscribed_at = None
+                    lead.save(update_fields=[
+                        "marketing_consent",
+                        "marketing_consent_at",
+                        "marketing_consent_ip",
+                        "marketing_consent_text",
+                        "unsubscribed_at",
+                        "updated_at",
+                    ])
 
             ttl_hours = getattr(settings, "LEAD_MAGNET_TOKEN_TTL_HOURS", 24)
             max_uses = getattr(settings, "LEAD_MAGNET_TOKEN_MAX_USES", 3)
@@ -229,6 +250,13 @@ def lead_magnet_request_view(request):
                 lead=lead,
                 ttl_hours=ttl_hours,
                 max_uses=max_uses,
+            )
+
+            # Privacy-first conversion event (ZERO PII stored)
+            LeadMagnetEvent.objects.create(
+                lead_magnet=lead_magnet_slug,
+                source=source,
+                event_type=LeadMagnetEvent.EVENT_FORM_SUBMITTED,
             )
     except Exception as exc:
         # Never leak technical details or prospect email
@@ -265,19 +293,40 @@ def lead_magnet_request_view(request):
         except Exception as exc:
             logger.warning("Optional newsletter sync failed for lead_id=%s (%s)", lead.pk, exc.__class__.__name__)
 
-    # Attempt transactional confirmation email without ever blocking direct download
-    email_sent = send_lead_magnet_email(lead, raw_token, request=request)
+    # Verify archive availability BEFORE claiming download success
     archive_available = is_archive_available(lead_magnet_slug)
     download_url = reverse("marketing:lead_magnet_download", kwargs={"token": raw_token})
 
+    if not archive_available:
+        unavailable_msg = (
+            "Ta demande a bien été enregistrée, mais le lien de téléchargement du template est "
+            "momentanément indisponible. Réessaie dans quelques instants ou contacte-moi via la page Contact."
+        )
+        if is_ajax:
+            return _apply_private_headers(JsonResponse({
+                "ok": False,
+                "error": unavailable_msg,
+                "archive_available": False,
+                "download_url": download_url,
+            }, status=503))
+
+        response = render(request, "marketing/lead_magnet_error.html", {
+            "error_title": "Téléchargement momentanément indisponible",
+            "error_message": unavailable_msg,
+        }, status=503)
+        return _apply_private_headers(response)
+
+    # Attempt transactional confirmation email without ever blocking direct download
+    email_sent = send_lead_magnet_email(lead, raw_token, request=request)
+
     if email_sent:
         confirmation_msg = (
-            "Votre accès est prêt ! Cliquez sur le bouton ci-dessous pour télécharger le Starter Kit "
-            "(un lien temporaire vous a également été envoyé par e-mail)."
+            "Ton accès est prêt ! Cliquez sur le bouton ci-dessous pour télécharger le template "
+            "(un lien temporaire t'a également été envoyé par e-mail)."
         )
     else:
         confirmation_msg = (
-            "Votre accès est prêt ! Vous pouvez télécharger le Starter Kit directement ci-dessous "
+            "Ton accès est prêt ! Tu peux télécharger le template directement ci-dessous "
             "(l'envoi de la copie par e-mail est temporairement indisponible)."
         )
 
@@ -385,6 +434,11 @@ def lead_magnet_download_view(request, token):
             return _apply_private_headers(response)
 
         token_obj.lead.record_download()
+        LeadMagnetEvent.objects.create(
+            lead_magnet=cfg["slug"],
+            source=token_obj.lead.source,
+            event_type=LeadMagnetEvent.EVENT_DOWNLOAD_SERVED,
+        )
         return _apply_private_headers(HttpResponseRedirect(signed_url))
 
     # Local private storage mode (outside static/ and public media/)
@@ -407,6 +461,11 @@ def lead_magnet_download_view(request, token):
         return _apply_private_headers(response)
 
     token_obj.lead.record_download()
+    LeadMagnetEvent.objects.create(
+        lead_magnet=cfg["slug"],
+        source=token_obj.lead.source,
+        event_type=LeadMagnetEvent.EVENT_DOWNLOAD_SERVED,
+    )
     file_handle = open(archive_path, "rb")
     response = FileResponse(
         file_handle,
@@ -415,4 +474,33 @@ def lead_magnet_download_view(request, token):
         content_type=cfg["content_type"],
     )
     return _apply_private_headers(response)
+
+
+@require_POST
+@ratelimit(key="ip", rate="60/m", method=["POST"], block=False)
+def lead_magnet_event_view(request):
+    """
+    Lightweight privacy-first conversion beacon (block_viewed / cta_clicked).
+    Accepts ONLY non-PII event metadata; never stores email, IP, or presigned URLs.
+    """
+    if getattr(request, "limited", False):
+        return _apply_private_headers(HttpResponse(status=429))
+
+    event_type = (request.POST.get("event_type") or "").strip()
+    if event_type not in (LeadMagnetEvent.EVENT_BLOCK_VIEWED, LeadMagnetEvent.EVENT_CTA_CLICKED):
+        return _apply_private_headers(HttpResponse(status=400))
+
+    lead_magnet = (request.POST.get("lead_magnet") or "nextjs-studio-starter").strip()
+    if not get_lead_magnet_config(lead_magnet):
+        return _apply_private_headers(HttpResponse(status=400))
+
+    raw_source = (request.POST.get("source") or "blog_template_nextjs").strip()
+    source = raw_source if SAFE_SOURCE_RE.match(raw_source) else "blog_template_nextjs"
+
+    LeadMagnetEvent.objects.create(
+        lead_magnet=lead_magnet,
+        source=source,
+        event_type=event_type,
+    )
+    return _apply_private_headers(HttpResponse(status=204))
 

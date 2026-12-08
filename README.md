@@ -176,3 +176,22 @@ Le projet est configuré pour un déploiement continu sur **Railway** :
    python manage.py migrate && python manage.py collectstatic --no-input && gunicorn config.wsgi:application --workers 3 --bind 0.0.0.0:$PORT
    ```
 5. Le serveur de fichiers statiques **WhiteNoise** avec compression Brotli sert les fichiers sans nécessiter de serveur Nginx séparé.
+
+---
+
+## 7. Configuration du Lead Magnet avec Cloudflare R2 (Railway)
+
+Le téléchargement gratuit du template Next.js (`nextjs-studio-starter.zip`) s'appuie sur le bucket privé **Cloudflare R2** `mickaelcode-lead-magnets` via `boto3` (URLs pré-signées temporaires générées uniquement côté serveur après validation du formulaire).
+
+### Variables d'environnement à renseigner dans Railway (`Service Django → Variables`)
+
+| Variable | Rôle | Valeur attendue |
+| :--- | :--- | :--- |
+| `R2_ACCOUNT_ID` | Identifiant de votre compte Cloudflare | Identifiant hexadécimal 32 caractères visible dans l'URL du dashboard R2 |
+| `R2_ACCESS_KEY_ID` | Clé publique du token API R2 (restreint au bucket `mickaelcode-lead-magnets`) | Générée dans Cloudflare R2 → *Manage R2 API Tokens* |
+| `R2_SECRET_ACCESS_KEY` | Clé secrète du token API R2 | Affichée une seule fois lors de la création du token R2 |
+| `R2_BUCKET_NAME` | Nom du bucket privé R2 | `mickaelcode-lead-magnets` |
+| `R2_DOWNLOAD_OBJECT_KEY` | Chemin exact du fichier ZIP dans le bucket | `nextjs-studio-starter.zip` *(ou le chemin exact du fichier présent dans votre bucket)* |
+| `R2_PRESIGNED_URL_TTL` | Durée de validité de l'URL pré-signée (en secondes, bornée entre 30 et 3600) | `300` |
+
+> L'endpoint S3 `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` est construit automatiquement côté serveur à partir de `R2_ACCOUNT_ID` (vous pouvez aussi définir explicitement `R2_ENDPOINT`). Ne renseignez jamais de vraies clés API dans Git ou dans le frontend, et laissez l'accès public du bucket **désactivé**.

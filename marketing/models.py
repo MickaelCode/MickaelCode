@@ -171,6 +171,19 @@ class LeadMagnetLead(models.Model):
         blank=True,
         verbose_name="Texte de consentement accepté"
     )
+    unsubscribed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Désinscrit marketing le"
+    )
+    request_count = models.PositiveIntegerField(
+        default=1,
+        verbose_name="Nombre de demandes"
+    )
+    last_requested_at = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Dernière demande le"
+    )
     downloaded_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -205,6 +218,15 @@ class LeadMagnetLead(models.Model):
 
     def __str__(self):
         return f"{self.email} ({self.lead_magnet})"
+
+    def record_request(self):
+        now = timezone.now()
+        type(self).objects.filter(pk=self.pk).update(
+            request_count=F("request_count") + 1,
+            last_requested_at=now,
+            updated_at=now,
+        )
+        self.refresh_from_db(fields=["request_count", "last_requested_at", "updated_at"])
 
     def record_download(self):
         now = timezone.now()
@@ -342,3 +364,52 @@ class LeadMagnetResource(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.slug})"
+
+
+class LeadMagnetEvent(models.Model):
+    """
+    Privacy-first conversion funnel event for lead magnets.
+    Stores ZERO PII (no email, no IP, no presigned URL).
+    Explicitly distinguishes UI interactions from server-served downloads.
+    """
+    EVENT_BLOCK_VIEWED = "block_viewed"
+    EVENT_CTA_CLICKED = "cta_clicked"
+    EVENT_FORM_SUBMITTED = "form_submitted"
+    EVENT_DOWNLOAD_SERVED = "download_served"
+
+    EVENT_CHOICES = [
+        (EVENT_BLOCK_VIEWED, "Affichage du bloc"),
+        (EVENT_CTA_CLICKED, "Clic sur le bouton"),
+        (EVENT_FORM_SUBMITTED, "Soumission valide du formulaire"),
+        (EVENT_DOWNLOAD_SERVED, "Téléchargement délivré par le serveur"),
+    ]
+
+    lead_magnet = models.CharField(
+        max_length=100,
+        default="nextjs-studio-starter",
+        db_index=True,
+        verbose_name="Lead magnet"
+    )
+    source = models.CharField(
+        max_length=100,
+        default="blog_template_nextjs",
+        verbose_name="Source"
+    )
+    event_type = models.CharField(
+        max_length=32,
+        choices=EVENT_CHOICES,
+        db_index=True,
+        verbose_name="Type d'événement"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="Date")
+
+    class Meta:
+        verbose_name = "Événement Lead Magnet"
+        verbose_name_plural = "Conversions Lead Magnet"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["lead_magnet", "event_type", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.get_event_type_display()} — {self.lead_magnet} ({self.source})"

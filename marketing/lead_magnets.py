@@ -23,9 +23,8 @@ LEAD_MAGNET_REGISTRY = {
         "r2_fallback_keys": ["private/lead-magnets/nextjs-studio-starter.zip"],
         "content_type": "application/zip",
         "consent_text": (
-            "J'accepte de recevoir par e-mail des conseils pratiques, des ressources "
-            "pédagogiques et des informations sur les prochaines formations de MickaelCode "
-            "(facultatif, désinscription en un clic)."
+            "Je souhaite recevoir par e-mail des conseils, ressources et actualités "
+            "sur le développement web et l'IA. Je pourrai me désinscrire à tout moment."
         ),
     },
 }
@@ -204,10 +203,46 @@ def _get_r2_client(r2_cfg=None):
     )
 
 
+def get_r2_presigned_ttl() -> int:
+    """
+    Returns bounded pre-signed URL TTL in seconds (default 300s, clamped between 30s and 3600s).
+    Reads R2_PRESIGNED_URL_TTL first, with backward-compatible fallback to LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS.
+    """
+    raw = getattr(settings, "R2_PRESIGNED_URL_TTL", None)
+    if raw is None:
+        raw = getattr(settings, "LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", 300)
+    try:
+        ttl = int(raw)
+    except (TypeError, ValueError):
+        ttl = 300
+    return max(30, min(ttl, 3600))
+
+
+def get_r2_object_keys_for_slug(slug: str):
+    """
+    Returns ordered list of server-authorized R2 object keys for a lead magnet slug.
+    Uses R2_DOWNLOAD_OBJECT_KEY when configured (and valid), followed by registry defaults.
+    """
+    cfg = get_lead_magnet_config(slug)
+    if not cfg:
+        return []
+
+    keys = []
+    configured_key = (getattr(settings, "R2_DOWNLOAD_OBJECT_KEY", "") or "").strip().lstrip("/")
+    if configured_key and ".." not in configured_key and "\\" not in configured_key:
+        keys.append(configured_key)
+
+    for fallback_key in [cfg["r2_key"]] + list(cfg.get("r2_fallback_keys", [])):
+        if fallback_key and fallback_key not in keys:
+            keys.append(fallback_key)
+
+    return keys
+
+
 def get_r2_object_metadata(slug: str):
     """
     Checks whether the authorized lead magnet ZIP exists in the private Cloudflare R2 bucket.
-    Checks the primary key ('nextjs-studio-starter.zip') and optional fallback keys.
+    Checks R2_DOWNLOAD_OBJECT_KEY first, then registry defaults.
     Returns (object_key, content_length) if found, or (None, None) on missing/error.
     """
     cfg = get_lead_magnet_config(slug)
@@ -219,7 +254,7 @@ def get_r2_object_metadata(slug: str):
         logger.warning("R2 lead magnet storage enabled but credentials/bucket/endpoint are incomplete.")
         return None, None
 
-    candidate_keys = [cfg["r2_key"]] + list(cfg.get("r2_fallback_keys", []))
+    candidate_keys = get_r2_object_keys_for_slug(slug)
 
     try:
         client = _get_r2_client(r2_cfg)
@@ -268,6 +303,9 @@ def upload_file_to_r2(slug: str, source) -> bool:
     if not cfg or not r2_cfg:
         return False
 
+    target_keys = get_r2_object_keys_for_slug(slug)
+    target_key = target_keys[0] if target_keys else cfg["r2_key"]
+
     try:
         client = _get_r2_client(r2_cfg)
         if isinstance(source, (str, Path)):
@@ -278,7 +316,7 @@ def upload_file_to_r2(slug: str, source) -> bool:
             with open(path, "rb") as fh:
                 client.put_object(
                     Bucket=r2_cfg["bucket"],
-                    Key=cfg["r2_key"],
+                    Key=target_key,
                     Body=fh,
                     ContentType=cfg["content_type"],
                     ContentDisposition=f'attachment; filename="{cfg["filename"]}"',
@@ -297,7 +335,7 @@ def upload_file_to_r2(slug: str, source) -> bool:
                 pass
             client.put_object(
                 Bucket=r2_cfg["bucket"],
-                Key=cfg["r2_key"],
+                Key=target_key,
                 Body=source,
                 ContentType=cfg["content_type"],
                 ContentDisposition=f'attachment; filename="{cfg["filename"]}"',
@@ -327,7 +365,7 @@ def generate_r2_signed_download_url(slug: str):
     if not object_key:
         return None
 
-    expiry = getattr(settings, "LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", 120)
+    expiry = get_r2_presigned_ttl()
 
     try:
         client = _get_r2_client(r2_cfg)

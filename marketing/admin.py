@@ -1,8 +1,16 @@
 import csv
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
+from django.utils import timezone
 from unfold.admin import ModelAdmin
-from .models import LeadMagnetDownloadToken, LeadMagnetLead, LeadMagnetResource, NewsletterSubscriber
+from .models import (
+    LeadMagnetDownloadToken,
+    LeadMagnetEvent,
+    LeadMagnetLead,
+    LeadMagnetResource,
+    NewsletterSubscriber,
+)
 
 
 def _csv_safe(value):
@@ -60,10 +68,12 @@ class LeadMagnetLeadAdmin(ModelAdmin):
         "email",
         "lead_magnet",
         "source",
+        "request_count",
+        "download_count",
         "marketing_consent",
         "marketing_consent_at",
-        "download_count",
-        "downloaded_at",
+        "unsubscribed_at",
+        "last_requested_at",
         "created_at",
     ]
     list_filter = [
@@ -71,14 +81,18 @@ class LeadMagnetLeadAdmin(ModelAdmin):
         "marketing_consent",
         "source",
         "created_at",
+        "last_requested_at",
         "downloaded_at",
     ]
     search_fields = ["email", "source", "lead_magnet"]
     date_hierarchy = "created_at"
     readonly_fields = [
+        "request_count",
+        "last_requested_at",
         "marketing_consent_at",
         "marketing_consent_ip",
         "marketing_consent_text",
+        "unsubscribed_at",
         "downloaded_at",
         "download_count",
         "created_at",
@@ -88,6 +102,9 @@ class LeadMagnetLeadAdmin(ModelAdmin):
 
     @admin.action(description="Exporter les prospects sélectionnés en CSV")
     def export_as_csv(self, request, queryset):
+        if not (request.user.is_superuser or request.user.has_perm("marketing.view_leadmagnetlead")):
+            raise PermissionDenied("Permission insuffisante pour exporter les prospects.")
+
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = 'attachment; filename="prospects-lead-magnets.csv"'
         response["X-Content-Type-Options"] = "nosniff"
@@ -99,8 +116,11 @@ class LeadMagnetLeadAdmin(ModelAdmin):
             "Email",
             "Lead Magnet",
             "Source",
+            "Nombre Demandes",
+            "Dernière Demande",
             "Consentement Marketing",
             "Date Consentement",
+            "Date Désinscription",
             "Nombre Téléchargements",
             "Dernier Téléchargement",
             "Date Création",
@@ -111,8 +131,11 @@ class LeadMagnetLeadAdmin(ModelAdmin):
                 _csv_safe(lead.email),
                 _csv_safe(lead.lead_magnet),
                 _csv_safe(lead.source),
+                lead.request_count,
+                lead.last_requested_at.isoformat() if lead.last_requested_at else "",
                 "Oui" if lead.marketing_consent else "Non",
                 lead.marketing_consent_at.isoformat() if lead.marketing_consent_at else "",
+                lead.unsubscribed_at.isoformat() if lead.unsubscribed_at else "",
                 lead.download_count,
                 lead.downloaded_at.isoformat() if lead.downloaded_at else "",
                 lead.created_at.isoformat() if lead.created_at else "",
@@ -121,7 +144,11 @@ class LeadMagnetLeadAdmin(ModelAdmin):
 
     @admin.action(description="Révoquer le consentement marketing (RGPD)")
     def revoke_marketing_consent(self, request, queryset):
-        updated = queryset.filter(marketing_consent=True).update(marketing_consent=False)
+        now = timezone.now()
+        updated = queryset.filter(marketing_consent=True).update(
+            marketing_consent=False,
+            unsubscribed_at=now,
+        )
         self.message_user(request, f"Consentement marketing révoqué pour {updated} prospect(s).")
 
 
@@ -223,5 +250,19 @@ class LeadMagnetDownloadTokenAdmin(ModelAdmin):
     readonly_fields = ["lead", "token_hash", "expires_at", "max_uses", "use_count", "created_at", "last_used_at"]
 
     def has_add_permission(self, request):
+        return False
+
+
+@admin.register(LeadMagnetEvent)
+class LeadMagnetEventAdmin(ModelAdmin):
+    list_display = ["event_type", "lead_magnet", "source", "created_at"]
+    list_filter = ["event_type", "lead_magnet", "source", "created_at"]
+    date_hierarchy = "created_at"
+    readonly_fields = ["event_type", "lead_magnet", "source", "created_at"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False
 

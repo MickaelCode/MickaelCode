@@ -19,6 +19,7 @@ from django.utils import timezone
 from blog.models import Post
 from marketing.models import (
     LeadMagnetDownloadToken,
+    LeadMagnetEvent,
     LeadMagnetLead,
     LeadMagnetResource,
     NewsletterSubscriber,
@@ -114,7 +115,8 @@ class LeadMagnetTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="lead-magnet-capture-form"')
-        self.assertContains(response, "Télécharger gratuitement le Starter Kit")
+        self.assertContains(response, "Crée ton premier site professionnel avec l’IA")
+        self.assertContains(response, "Télécharger gratuitement le template")
         self.assertContains(response, "politique de confidentialité")
         # Checkbox must NOT be checked by default
         self.assertNotContains(response, 'id="lead-magnet-marketing-consent" checked')
@@ -218,6 +220,18 @@ class LeadMagnetTests(TestCase):
         lead.refresh_from_db()
         self.assertTrue(lead.marketing_consent)
         self.assertIsNotNone(lead.marketing_consent_at)
+        self.assertEqual(lead.request_count, 2)
+        self.assertIsNotNone(lead.last_requested_at)
+
+        # Unsubscribing via newsletter token must also update LeadMagnetLead.unsubscribed_at
+        subscriber = NewsletterSubscriber.objects.get(email="optin@example.com")
+        unsub_resp = self.client.get(
+            reverse("marketing:unsubscribe_token", kwargs={"token": subscriber.unsubscribe_token})
+        )
+        self.assertEqual(unsub_resp.status_code, 200)
+        lead.refresh_from_db()
+        self.assertFalse(lead.marketing_consent)
+        self.assertIsNotNone(lead.unsubscribed_at)
 
     # 7. Téléchargement sécurisé de la bonne archive + suivi + expiration/limite d'utilisations
     def test_download_valid_archive_and_enforce_token_limits(self):
@@ -269,8 +283,13 @@ class LeadMagnetTests(TestCase):
             {"email": "nozip@example.com", "lead_magnet": "nextjs-studio-starter"},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
-        self.assertFalse(resp.json()["archive_available"])
-        dl = self.client.get(resp.json()["download_url"])
+        # Must NOT announce a successful download when archive is unavailable
+        self.assertEqual(resp.status_code, 503)
+        data = resp.json()
+        self.assertFalse(data["ok"])
+        self.assertFalse(data["archive_available"])
+        self.assertNotIn(str(self.private_dir), data["error"])
+        dl = self.client.get(data["download_url"])
         self.assertEqual(dl.status_code, 503)
         self.assertNotIn(str(self.private_dir), dl.content.decode("utf-8"))
 
@@ -425,7 +444,39 @@ class LeadMagnetTests(TestCase):
         self.assertEqual(staff_resp.status_code, 200)
         self.assertContains(staff_resp, 'id="lead-magnet-capture-form"')
         self.assertNotContains(staff_resp, "[EMPLACEMENT DU FORMULAIRE DE TÉLÉCHARGEMENT]")
-        self.assertContains(staff_resp, "Télécharger gratuitement le Starter Kit")
+        self.assertContains(staff_resp, "Télécharger gratuitement le template")
+
+    def test_privacy_first_conversion_events_funnel(self):
+        event_url = reverse("marketing:lead_magnet_event")
+        # Valid UI events (block_viewed, cta_clicked) return 204 and store zero PII
+        for ev_type in ("block_viewed", "cta_clicked"):
+            r = self.client.post(event_url, {
+                "event_type": ev_type,
+                "lead_magnet": "nextjs-studio-starter",
+                "source": "blog_template_nextjs",
+            })
+            self.assertEqual(r.status_code, 204)
+
+        # Invalid event type rejected with 400
+        bad = self.client.post(event_url, {
+            "event_type": "download_served",
+            "lead_magnet": "nextjs-studio-starter",
+        })
+        self.assertEqual(bad.status_code, 400)
+
+        # Valid form submit + download records form_submitted & download_served server-side
+        cap = self.client.post(
+            reverse("marketing:lead_magnet_request"),
+            {"email": "funnel@example.com", "lead_magnet": "nextjs-studio-starter", "source": "blog_template_nextjs"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(cap.status_code, 200)
+        dl = self.client.get(cap.json()["download_url"])
+        self.assertEqual(dl.status_code, 200)
+        b"".join(dl.streaming_content)
+
+        types = set(LeadMagnetEvent.objects.values_list("event_type", flat=True))
+        self.assertEqual(types, {"block_viewed", "cta_clicked", "form_submitted", "download_served"})
 
     # 13. Admin permissions & CSV export
     def test_admin_lead_magnet_csv_export_protected_and_safe(self):
@@ -505,10 +556,12 @@ class CloudflareR2LeadMagnetTests(TestCase):
             "R2_SECRET_ACCESS_KEY": "test_r2_secret_key_never_expose",
             "R2_BUCKET_NAME": "mickaelcode-lead-magnets",
             "LEAD_MAGNET_R2_BUCKET_NAME": "mickaelcode-lead-magnets",
+            "R2_DOWNLOAD_OBJECT_KEY": "nextjs-studio-starter.zip",
+            "R2_PRESIGNED_URL_TTL": 300,
             "R2_ENDPOINT": "https://testaccount123456.r2.cloudflarestorage.com",
             "R2_ENDPOINT_URL": "https://testaccount123456.r2.cloudflarestorage.com",
             "LEAD_MAGNET_USE_R2": True,
-            "LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS": 120,
+            "LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS": 300,
             "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",
         }
 
@@ -596,12 +649,70 @@ class CloudflareR2LeadMagnetTests(TestCase):
                     "ResponseContentDisposition": 'attachment; filename="nextjs-studio-starter.zip"',
                     "ResponseContentType": "application/zip",
                 },
-                ExpiresIn=120,
+                ExpiresIn=300,
             )
 
             lead = LeadMagnetLead.objects.get(email="r2user@example.com")
             self.assertEqual(lead.download_count, 1)
             self.assertIsNotNone(lead.downloaded_at)
+
+    def test_r2_custom_object_key_and_configurable_ttl_and_no_log_leak(self):
+        from unittest.mock import MagicMock
+
+        mock_client = MagicMock()
+        mock_client.head_object.return_value = {"ContentLength": 4200000}
+        signed_url = "https://testaccount123456.r2.cloudflarestorage.com/mickaelcode-lead-magnets/releases/v1/nextjs-studio-starter.zip?X-Amz-Expires=180"
+        mock_client.generate_presigned_url.return_value = signed_url
+
+        custom_settings = {
+            **self.r2_settings,
+            "R2_DOWNLOAD_OBJECT_KEY": "releases/v1/nextjs-studio-starter.zip",
+            "R2_PRESIGNED_URL_TTL": 180,
+        }
+        with override_settings(**custom_settings), patch(
+            "marketing.lead_magnets._get_r2_client", return_value=mock_client
+        ):
+            capture = self.client.post(
+                reverse("marketing:lead_magnet_request"),
+                {"email": "customkey@example.com", "lead_magnet": "nextjs-studio-starter"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(capture.status_code, 200)
+            dl = self.client.get(capture.json()["download_url"])
+            self.assertEqual(dl.status_code, 302)
+            mock_client.head_object.assert_called_with(
+                Bucket="mickaelcode-lead-magnets",
+                Key="releases/v1/nextjs-studio-starter.zip",
+            )
+            mock_client.generate_presigned_url.assert_called_once_with(
+                "get_object",
+                Params={
+                    "Bucket": "mickaelcode-lead-magnets",
+                    "Key": "releases/v1/nextjs-studio-starter.zip",
+                    "ResponseContentDisposition": 'attachment; filename="nextjs-studio-starter.zip"',
+                    "ResponseContentType": "application/zip",
+                },
+                ExpiresIn=180,
+            )
+
+    def test_r2_missing_config_fails_cleanly_without_claiming_success_or_leaking_secrets(self):
+        incomplete = {
+            **self.r2_settings,
+            "R2_ACCESS_KEY_ID": "",
+            "R2_SECRET_ACCESS_KEY": "",
+            "LEAD_MAGNET_USE_R2": True,
+        }
+        with override_settings(**incomplete), self.assertLogs("marketing.lead_magnets", level="WARNING") as logs:
+            resp = self.client.post(
+                reverse("marketing:lead_magnet_request"),
+                {"email": "missingcfg@example.com", "lead_magnet": "nextjs-studio-starter"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(resp.status_code, 503)
+            self.assertFalse(resp.json()["ok"])
+            joined_logs = "\n".join(logs.output)
+            self.assertNotIn("missingcfg@example.com", joined_logs)
+            self.assertNotIn("test_r2_secret_key_never_expose", joined_logs)
 
     def test_r2_permission_denied_and_missing_object_return_503_without_leaking_secrets(self):
         from unittest.mock import MagicMock

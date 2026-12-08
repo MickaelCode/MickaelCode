@@ -166,6 +166,12 @@ R2_ACCOUNT_ID = config("R2_ACCOUNT_ID", default="")
 R2_ACCESS_KEY_ID = config("R2_ACCESS_KEY_ID", default="")
 R2_SECRET_ACCESS_KEY = config("R2_SECRET_ACCESS_KEY", default="")
 R2_BUCKET_NAME = config("R2_BUCKET_NAME", default="mickaelcode-lead-magnets")
+R2_DOWNLOAD_OBJECT_KEY = config("R2_DOWNLOAD_OBJECT_KEY", default="nextjs-studio-starter.zip")
+R2_PRESIGNED_URL_TTL = config(
+    "R2_PRESIGNED_URL_TTL",
+    default=config("LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", default=300, cast=int),
+    cast=int,
+)
 R2_ENDPOINT = config(
     "R2_ENDPOINT",
     default=config(
@@ -173,8 +179,9 @@ R2_ENDPOINT = config(
         default=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else "",
     ),
 )
-# Backward-compatible alias
+# Backward-compatible aliases
 R2_ENDPOINT_URL = R2_ENDPOINT
+LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS = R2_PRESIGNED_URL_TTL
 
 # Private Lead Magnet Storage Configuration (NEVER served via static/ or public media/)
 PRIVATE_LEAD_MAGNETS_DIR = Path(
@@ -194,7 +201,6 @@ else:
 LEAD_MAGNET_R2_BUCKET_NAME = config("LEAD_MAGNET_R2_BUCKET_NAME", default=R2_BUCKET_NAME)
 LEAD_MAGNET_TOKEN_TTL_HOURS = config("LEAD_MAGNET_TOKEN_TTL_HOURS", default=24, cast=int)
 LEAD_MAGNET_TOKEN_MAX_USES = config("LEAD_MAGNET_TOKEN_MAX_USES", default=3, cast=int)
-LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS = config("LEAD_MAGNET_SIGNED_URL_EXPIRY_SECONDS", default=120, cast=int)
 
 # Optional Public Media Storage on a SEPARATE R2 bucket (never exposes the private lead-magnet bucket)
 USE_R2 = config("USE_R2", default=False, cast=bool)
@@ -400,6 +406,11 @@ UNFOLD = {
                         "title": "Prospects Lead Magnet",
                         "icon": "download",
                         "link": "/admin/marketing/leadmagnetlead/",
+                    },
+                    {
+                        "title": "Conversions Lead Magnet",
+                        "icon": "bar_chart",
+                        "link": "/admin/marketing/leadmagnetevent/",
                     },
                     {
                         "title": "Messages de Contact",
