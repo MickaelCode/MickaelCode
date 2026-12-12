@@ -210,3 +210,35 @@ Il suffit donc d'enregistrer **une seule fois** les **2 clés secrètes** dans *
 | `R2_ENDPOINT` | `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` | Endpoint S3 explicite si différent |
 
 > Ne renseignez jamais `R2_ACCESS_KEY_ID` ni `R2_SECRET_ACCESS_KEY` dans le code, Git ou le frontend, et laissez l'accès public du bucket **désactivé**. Si la configuration R2 est absente ou incomplète, le reste du site continue de fonctionner normalement et seul le téléchargement refuse proprement (`HTTP 503`) sans exposer de secret.
+
+---
+
+## 8. Stockage Persistant des Images (Blog & Médias sur Cloudflare R2)
+
+Sur **Railway**, le système de fichiers du conteneur est **éphémère** : sans stockage externe ou volume persistant, tout fichier envoyé dans `/app/media/` disparaît lors du prochain `git push` alors que la base PostgreSQL conserve les chemins en base (provoquant des erreurs `404` sur les images d'articles).
+
+Pour éviter toute perte d'images lors des déploiements, MickaelCode utilise un **bucket Cloudflare R2 public dédié** (strictement séparé du bucket privé `mickaelcode-lead-magnets`) via `core.storage.CloudflareR2MediaStorage` (`django-storages` + `boto3`).
+
+### Variables d'environnement à configurer sur Railway (1 seule fois)
+
+| Variable | Exemple / Rôle |
+| :--- | :--- |
+| `R2_MEDIA_BUCKET_NAME` | `mickaelcode-media` (bucket dédié aux images publiques, distinct de `mickaelcode-lead-magnets`) |
+| `R2_MEDIA_PUBLIC_URL` | `https://pub-xxxx.r2.dev` ou `https://media.mickaelcode.com` (URL publique du bucket R2) |
+| `R2_MEDIA_ACCESS_KEY_ID` | *(Optionnel)* Clé API dédiée au bucket média (sinon réutilise `R2_ACCESS_KEY_ID` si le token a accès aux 2 buckets) |
+| `R2_MEDIA_SECRET_ACCESS_KEY` | *(Optionnel)* Secret dédié au bucket média (sinon réutilise `R2_SECRET_ACCESS_KEY`) |
+
+> **Alternative sans Cloudflare R2 :** monter un **Railway Persistent Volume** sur `/data/media` et définir `MEDIA_ROOT=/data/media` dans Railway.
+
+### Audit & migration idempotente des médias
+
+```powershell
+# Vérifier l'état de toutes les images référencées en base
+python manage.py audit_and_migrate_media
+
+# Simuler la récupération vers le stockage actif (ex. Cloudflare R2)
+python manage.py audit_and_migrate_media --migrate-from media --match-basename --dry-run
+
+# Envoyer uniquement les fichiers manquants sans écraser ceux déjà présents
+python manage.py audit_and_migrate_media --migrate-from media --match-basename
+```

@@ -107,6 +107,7 @@ def post_detail_view(request, slug):
 
     context = {
         "post": post,
+        "og_image_url": post.get_social_image_url(request),
         "rendered_content": rendered_content,
         "has_lead_magnet_form": has_lead_magnet_form,
         "content_before_lead_magnet": content_before_lead_magnet,

@@ -55,9 +55,9 @@ urlpatterns = [
     path("marketing/", include("marketing.urls")),
 ]
 
-# Serve public uploaded media files when using local or Railway Volume storage (not Cloudflare R2).
+# Serve public uploaded media files when using local or Railway Volume storage (not Cloudflare R2 Media).
 # Private lead magnet archives and .zip files are strictly blocked here.
-if not getattr(settings, "USE_R2", False):
+if not getattr(settings, "MEDIA_USE_R2", False):
     urlpatterns += [
         re_path(r"^media/(?P<path>.*)$", serve_public_media),
     ]

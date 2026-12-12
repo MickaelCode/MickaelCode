@@ -1,4 +1,6 @@
+import logging
 import math
+import re
 import bleach
 import markdown
 from django.conf import settings
@@ -6,6 +8,24 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
+
+logger = logging.getLogger(__name__)
+
+_MARKDOWN_MEDIA_IMG_RE = re.compile(r'!\[[^\]]*\]\(\s*/media/([^\s\)]+)')
+_HTML_MEDIA_IMG_SRC_RE = re.compile(
+    r'(<img\b[^>]*?\bsrc=["\'])/media/([^"\']+)(["\'])',
+    re.IGNORECASE,
+)
+
+
+def _field_file_exists(field_file) -> bool:
+    if not field_file or not field_file.name:
+        return False
+    try:
+        return bool(field_file.storage.exists(field_file.name))
+    except Exception as exc:
+        logger.warning("Impossible de vérifier le fichier média '%s': %s", field_file.name, exc)
+        return False
 
 
 class Category(models.Model):
@@ -164,10 +184,59 @@ class Post(models.Model):
     def is_public(self):
         return self.status == "published" and self.published_at <= timezone.now()
 
+    def cover_image_exists(self) -> bool:
+        return _field_file_exists(self.cover_image)
+
+    def social_image_exists(self) -> bool:
+        return _field_file_exists(self.social_image)
+
+    def extract_markdown_media_paths(self) -> list[str]:
+        """
+        Extracts unique relative media paths (e.g. 'blog/2026/12/photo.png')
+        referenced inside content_markdown via Markdown or HTML <img> tags.
+        """
+        if not self.content_markdown:
+            return []
+        paths = []
+        seen = set()
+        for match in _MARKDOWN_MEDIA_IMG_RE.finditer(self.content_markdown):
+            rel_path = match.group(1).lstrip("/")
+            if rel_path and rel_path not in seen:
+                seen.add(rel_path)
+                paths.append(rel_path)
+        for match in _HTML_MEDIA_IMG_SRC_RE.finditer(self.content_markdown):
+            rel_path = match.group(2).lstrip("/")
+            if rel_path and rel_path not in seen:
+                seen.add(rel_path)
+                paths.append(rel_path)
+        return paths
+
+    def get_social_image_url(self, request=None) -> str | None:
+        """
+        Returns a valid absolute URL for social_image or cover_image, whether
+        the underlying storage returns a relative '/media/...' path or an
+        already-absolute CDN URL (e.g. Cloudflare R2).
+        """
+        image_field = self.social_image or self.cover_image
+        if not image_field:
+            return None
+        try:
+            url = image_field.url
+        except Exception as exc:
+            logger.warning("Impossible de résoudre l'URL média pour Post#%s: %s", self.pk, exc)
+            return None
+        if url.startswith(("http://", "https://")):
+            return url
+        if request is not None:
+            return request.build_absolute_uri(url)
+        site_url = getattr(settings, "SITE_URL", "").rstrip("/")
+        return f"{site_url}{url}"
+
     def render_markdown(self):
         """
         Converts Markdown to sanitized, safe HTML.
         Blocks raw script execution or unsafe tags while preserving code blocks and standard styling.
+        Rewrites local '/media/...' <img> sources to MEDIA_URL when external CDN/R2 storage is active.
         """
         md = markdown.Markdown(
             extensions=[
@@ -202,4 +271,13 @@ class Post(models.Model):
             protocols=allowed_protocols,
             strip=True
         )
+
+        media_url = getattr(settings, "MEDIA_URL", "/media/")
+        if media_url.startswith(("http://", "https://")):
+            base_media_url = media_url.rstrip("/")
+            sanitized_html = _HTML_MEDIA_IMG_SRC_RE.sub(
+                lambda m: f"{m.group(1)}{base_media_url}/{m.group(2).lstrip('/')}{m.group(3)}",
+                sanitized_html,
+            )
+
         return sanitized_html

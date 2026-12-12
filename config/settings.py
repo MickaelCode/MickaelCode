@@ -159,7 +159,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Media files (User uploads, course covers, blog covers)
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
 
 # Cloudflare R2 Private Lead Magnet Storage (S3-compatible via boto3)
 # Non-sensitive defaults are preconfigured and remain 100% overridable via environment variables.
@@ -204,35 +204,54 @@ LEAD_MAGNET_R2_BUCKET_NAME = config("LEAD_MAGNET_R2_BUCKET_NAME", default=R2_BUC
 LEAD_MAGNET_TOKEN_TTL_HOURS = config("LEAD_MAGNET_TOKEN_TTL_HOURS", default=24, cast=int)
 LEAD_MAGNET_TOKEN_MAX_USES = config("LEAD_MAGNET_TOKEN_MAX_USES", default=3, cast=int)
 
-# Optional Public Media Storage on a SEPARATE R2 bucket (never exposes the private lead-magnet bucket)
+# Persistent Public Media Storage on a SEPARATE Cloudflare R2 bucket
+# (NEVER reuses or exposes the private lead-magnet bucket `mickaelcode-lead-magnets`)
 USE_R2 = config("USE_R2", default=False, cast=bool)
-R2_MEDIA_BUCKET_NAME = config("R2_MEDIA_BUCKET_NAME", default="")
-R2_CUSTOM_DOMAIN = config("R2_CUSTOM_DOMAIN", default="")
+R2_MEDIA_BUCKET_NAME = config("R2_MEDIA_BUCKET_NAME", default="").strip()
+R2_MEDIA_ACCESS_KEY_ID = config("R2_MEDIA_ACCESS_KEY_ID", default=R2_ACCESS_KEY_ID).strip()
+R2_MEDIA_SECRET_ACCESS_KEY = config("R2_MEDIA_SECRET_ACCESS_KEY", default=R2_SECRET_ACCESS_KEY).strip()
+R2_MEDIA_PUBLIC_URL = config("R2_MEDIA_PUBLIC_URL", default="").strip()
+R2_CUSTOM_DOMAIN = config("R2_CUSTOM_DOMAIN", default="").strip()
 
-if USE_R2 and R2_ACCESS_KEY_ID and R2_MEDIA_BUCKET_NAME and R2_MEDIA_BUCKET_NAME != LEAD_MAGNET_R2_BUCKET_NAME:
+from core.storage import normalize_public_domain as _normalize_public_domain
+
+_r2_media_domain = _normalize_public_domain(R2_MEDIA_PUBLIC_URL or R2_CUSTOM_DOMAIN)
+
+# Activate persistent Cloudflare R2 media storage when a dedicated public media bucket
+# and valid R2 credentials are configured (auto-detected even if USE_R2 is omitted,
+# unless explicitly forced off when R2_MEDIA_BUCKET_NAME is empty).
+MEDIA_USE_R2 = bool(
+    R2_MEDIA_BUCKET_NAME
+    and R2_MEDIA_BUCKET_NAME != LEAD_MAGNET_R2_BUCKET_NAME
+    and R2_MEDIA_ACCESS_KEY_ID
+    and R2_MEDIA_SECRET_ACCESS_KEY
+    and R2_ENDPOINT
+    and "<ACCOUNT_ID>" not in R2_ENDPOINT
+)
+
+if MEDIA_USE_R2:
     STORAGES = {
         "default": {
-            "BACKEND": "storages.backends.s3.S3Storage",
+            "BACKEND": "core.storage.CloudflareR2MediaStorage",
             "OPTIONS": {
-                "access_key": R2_ACCESS_KEY_ID,
-                "secret_key": R2_SECRET_ACCESS_KEY,
+                "access_key": R2_MEDIA_ACCESS_KEY_ID,
+                "secret_key": R2_MEDIA_SECRET_ACCESS_KEY,
                 "bucket_name": R2_MEDIA_BUCKET_NAME,
                 "endpoint_url": R2_ENDPOINT,
-                "custom_domain": R2_CUSTOM_DOMAIN or None,
+                "custom_domain": _r2_media_domain or None,
                 "file_overwrite": False,
                 "default_acl": None,  # Cloudflare R2 does not support S3 ACLs
                 "signature_version": "s3v4",
-                "querystring_auth": False,
+                "querystring_auth": not bool(_r2_media_domain),
+                "querystring_expire": 3600,
             },
         },
         "staticfiles": {
             "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage" if not DEBUG else "django.contrib.staticfiles.storage.StaticFilesStorage",
         },
     }
-    if R2_CUSTOM_DOMAIN:
-        MEDIA_URL = f"https://{R2_CUSTOM_DOMAIN}/"
-    elif R2_ENDPOINT:
-        MEDIA_URL = f"{R2_ENDPOINT.rstrip('/')}/{R2_MEDIA_BUCKET_NAME}/"
+    if _r2_media_domain:
+        MEDIA_URL = f"https://{_r2_media_domain}/"
 else:
     STORAGES = {
         "default": {

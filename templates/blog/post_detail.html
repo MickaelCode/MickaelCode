@@ -8,9 +8,9 @@
 {% block og_description %}{{ post.meta_description|default:post.excerpt|truncatewords:28 }}{% endblock %}
 {% block twitter_title %}{{ post.meta_title|default:post.title }} | Blog Mickael{% endblock %}
 {% block twitter_description %}{{ post.meta_description|default:post.excerpt|truncatewords:28 }}{% endblock %}
-{% block og_image %}{% if post.social_image %}{{ request.scheme }}://{{ request.get_host }}{{ post.social_image.url }}{% elif post.cover_image %}{{ request.scheme }}://{{ request.get_host }}{{ post.cover_image.url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_image_secure %}{% if post.social_image %}{{ request.scheme }}://{{ request.get_host }}{{ post.social_image.url }}{% elif post.cover_image %}{{ request.scheme }}://{{ request.get_host }}{{ post.cover_image.url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block twitter_image %}{% if post.social_image %}{{ request.scheme }}://{{ request.get_host }}{{ post.social_image.url }}{% elif post.cover_image %}{{ request.scheme }}://{{ request.get_host }}{{ post.cover_image.url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block og_image %}{% if og_image_url %}{{ og_image_url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block og_image_secure %}{% if og_image_url %}{{ og_image_url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block twitter_image %}{% if og_image_url %}{{ og_image_url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
 
 {% block structured_data %}
 <script type="application/ld+json">
