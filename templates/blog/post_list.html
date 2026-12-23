@@ -56,9 +56,6 @@
                 {% if post.cover_image %}
                 <div class="relative rounded-xl overflow-hidden mb-4 aspect-video bg-black">
                     <img src="{{ post.cover_image.url }}" alt="{{ post.title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                    {% if post.category %}
-                        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-righteous bg-tomato/90 text-white shadow-md z-20">{{ post.category.name }}</span>
-                    {% endif %}
                 </div>
                 {% endif %}
 
